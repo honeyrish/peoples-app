@@ -6,6 +6,7 @@ import '../models/records.dart';
 import '../services/ai_api.dart';
 import '../widgets/common.dart';
 import '../widgets/quick_dialogs.dart';
+import '../widgets/voice_note_button.dart';
 import 'ai_review_screen.dart';
 
 class AddConversationScreen extends StatefulWidget {
@@ -111,6 +112,16 @@ class _AddConversationScreenState extends State<AddConversationScreen> {
                   'hackathon next month. I promised to send him Android resources tomorrow.',
             ),
           ),
+          if (!_busy)
+            VoiceNoteButton(
+              personName: widget.person.name,
+              onText: (text) {
+                // Append, so you can record in several parts or add to typed text.
+                final current = _note.text.trimRight();
+                _note.text = current.isEmpty ? text : '$current $text';
+                _note.selection = TextSelection.collapsed(offset: _note.text.length);
+              },
+            ),
           const SizedBox(height: 16),
           if (_busy)
             const Center(child: CircularProgressIndicator())
@@ -124,7 +135,8 @@ class _AddConversationScreenState extends State<AddConversationScreen> {
             OutlinedButton(onPressed: _saveManually, child: const Text('Save without AI')),
             const SizedBox(height: 8),
             Text(
-              'AI analysis sends this note to your backend for processing. '
+              'AI analysis and voice notes send the note (or recording) to your backend for '
+              'processing; recordings are deleted from the phone afterwards. '
               'Nothing is saved until you review and confirm the suggestions.',
               style: Theme.of(context).textTheme.bodySmall,
             ),

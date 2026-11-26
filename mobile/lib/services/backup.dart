@@ -49,7 +49,14 @@ class BackupFormat {
   };
 
   /// Settings never written to (or read from) a backup file.
-  static const secretSettings = {'app_token', 'notification_permission_asked'};
+  /// (App lock is device-specific: restoring it onto a phone without a screen
+  /// lock would be confusing, so it is never part of a backup.)
+  static const secretSettings = {
+    'app_token',
+    'notification_permission_asked',
+    'app_lock_enabled',
+    'app_lock_grace_seconds',
+  };
 }
 
 class BackupException implements Exception {

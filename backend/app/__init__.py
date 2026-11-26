@@ -9,12 +9,14 @@ from app.config import Config
 from app.ratelimit import RateLimiter
 from app.services.assistant import Assistant
 from app.services.extractor import Extractor
+from app.services.transcriber import GroqTranscriber, Transcriber
 
 
 def create_app(
     config: Optional[Config] = None,
     extractor: Optional[Extractor] = None,
     assistant: Optional[Assistant] = None,
+    transcriber: Optional[Transcriber] = None,
 ) -> Flask:
     if config is None:
         # Only read .env when configuring from the environment; an explicit
@@ -30,8 +32,9 @@ def create_app(
     app = Flask(__name__)
     app.config["APP"] = config
     app.config["RATE_LIMITER"] = RateLimiter(config.rate_limit_per_minute)
-    # Cap request bodies. /api/ask carries up to 400 short records.
-    app.config["MAX_CONTENT_LENGTH"] = 768 * 1024
+    # Hard cap for any body (voice notes); text endpoints are held to
+    # TEXT_BODY_LIMIT in routes.py.
+    app.config["MAX_CONTENT_LENGTH"] = config.max_audio_mb * 1024 * 1024 + 64 * 1024
     if config.trust_proxy:
         # Behind an HTTPS-terminating proxy: trust one hop of X-Forwarded-*.
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
@@ -57,6 +60,7 @@ def create_app(
         config.groq_model if config.ai_provider == "groq" else config.ai_model)
     app.config["EXTRACTOR"] = extractor
     app.config["ASSISTANT"] = assistant
+    app.config["TRANSCRIBER"] = transcriber or GroqTranscriber(config.stt_model)
 
     from app.routes import api
 

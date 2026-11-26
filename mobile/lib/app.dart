@@ -9,7 +9,9 @@ import 'screens/person_profile_screen.dart';
 import 'screens/promises_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
+import 'services/app_lock.dart';
 import 'services/notifications.dart';
+import 'widgets/lock_screen.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
 final scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
@@ -73,6 +75,14 @@ class PeoplesApp extends StatelessWidget {
       darkTheme: ThemeData(
           colorSchemeSeed: seed, brightness: Brightness.dark, useMaterial3: true),
       home: const HomeShell(),
+      // The lock screen sits above the navigator, covering every page/dialog.
+      builder: (context, child) => ListenableBuilder(
+        listenable: AppLock.instance,
+        builder: (context, _) => Stack(children: [
+          child!,
+          if (AppLock.instance.locked) const LockScreen(),
+        ]),
+      ),
     );
   }
 }
@@ -91,7 +101,11 @@ class _HomeShellState extends State<HomeShell> {
   /// vendor may have dropped alarms while we were in the background, and the
   /// user may have just changed the exact-alarm permission in system settings.
   late final AppLifecycleListener _lifecycle = AppLifecycleListener(
-    onResume: () => NotificationService.instance.refreshAll(),
+    onPause: () => AppLock.instance.onBackgrounded(),
+    onResume: () {
+      AppLock.instance.onResumed();
+      NotificationService.instance.refreshAll();
+    },
   );
 
   @override

@@ -1,13 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Needed to call the AI backend in release builds. -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- Reminders: re-schedule after reboot. POST_NOTIFICATIONS comes from the plugin.
-         We use inexact alarms, so no exact-alarm permission is requested. -->
+    <!-- Reminders: re-schedule after reboot. POST_NOTIFICATIONS comes from the plugin. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- Optional "Exact reminder times" (Settings). Granted by the user under
          Settings > Apps > Alarms & reminders; the app falls back to inexact
          delivery whenever it is not granted. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <!-- App lock (fingerprint/face or the phone's screen lock). -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+    <!-- Voice notes; requested only when you tap the microphone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
         android:label="People's App"
         android:name="${applicationName}"

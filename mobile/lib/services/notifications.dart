@@ -8,6 +8,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../data/database.dart';
 import '../data/repositories.dart';
+import 'app_lock.dart';
 import 'reminder_planner.dart';
 
 /// Notification action ids (handled in the app, see `app.dart`).
@@ -283,6 +284,9 @@ class NotificationService {
       priority: _channel.priority,
       actions: actions,
       styleInformation: BigTextStyleInformation(r.body),
+      // With app lock on, show nothing on a secure lock screen (the phone must
+      // be unlocked to see who or what the reminder is about).
+      visibility: AppLock.instance.enabled ? NotificationVisibility.secret : null,
     );
   }
 }

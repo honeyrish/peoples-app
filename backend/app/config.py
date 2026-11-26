@@ -4,6 +4,7 @@ from dataclasses import dataclass
 PROVIDERS = ("anthropic", "groq")
 ENVIRONMENTS = ("development", "production")
 MIN_TOKEN_LENGTH = 24
+TEXT_BODY_LIMIT = 768 * 1024  # JSON endpoints; /api/ask carries up to 400 short records
 
 
 def _bool(name: str, default: bool) -> bool:
@@ -21,6 +22,9 @@ class Config:
     ai_model: str = "claude-opus-5-5"
     # Groq model (used when ai_provider == "groq"); must support strict JSON schema.
     groq_model: str = "openai/gpt-oss-120b"
+    # Speech-to-text model for voice notes (always Groq; needs GROQ_API_KEY).
+    stt_model: str = "whisper-large-v3-turbo"
+    max_audio_mb: int = 10
     app_client_token: str = ""
     max_note_chars: int = 8000
     # AI requests allowed per client per minute (0 disables). Protects your
@@ -47,6 +51,8 @@ class Config:
             ai_provider=provider,
             ai_model=os.getenv("AI_MODEL", cls.ai_model),
             groq_model=os.getenv("GROQ_MODEL", cls.groq_model),
+            stt_model=os.getenv("STT_MODEL", cls.stt_model),
+            max_audio_mb=int(os.getenv("MAX_AUDIO_MB", cls.max_audio_mb)),
             app_client_token=os.getenv("APP_CLIENT_TOKEN", ""),
             max_note_chars=int(os.getenv("MAX_NOTE_CHARS", cls.max_note_chars)),
             rate_limit_per_minute=int(os.getenv("RATE_LIMIT_PER_MINUTE", cls.rate_limit_per_minute)),

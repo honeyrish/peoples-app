@@ -5,7 +5,9 @@ from pydantic import ValidationError
 
 from app.schemas import AskRequest, ExtractRequest
 from app.services.assistant import ground_answer
+from app.config import TEXT_BODY_LIMIT
 from app.services.claude import AIServiceError
+from app.services.transcriber import ALLOWED_EXTENSIONS
 from app.services.validation import validate_extraction
 
 api = Blueprint("api", __name__, url_prefix="/api")
@@ -23,6 +25,14 @@ def check_client_token():
     supplied = request.headers.get("X-App-Token", "")
     if not hmac.compare_digest(supplied.encode(), expected.encode()):
         return _error("Unauthorized", 401)
+    return None
+
+
+@api.before_request
+def limit_text_bodies():
+    # Only voice notes may be large; keep JSON endpoints small.
+    if request.endpoint != "api.transcribe" and (request.content_length or 0) > TEXT_BODY_LIMIT:
+        return _error("Request too large", 413)
     return None
 
 
@@ -91,3 +101,33 @@ def ask():
         return _error(str(e), e.status)
 
     return jsonify(ground_answer(raw, req).model_dump(mode="json"))
+
+
+@api.post("/transcribe")
+def transcribe():
+    """Voice note -> text. Multipart form: `audio` (file), optional `language`
+    (ISO-639-1, e.g. "en") and `hint` (e.g. contact names, to spell them
+    right). The audio is not stored or logged."""
+    cfg = current_app.config["APP"]
+    upload = request.files.get("audio")
+    if upload is None or not upload.filename:
+        return _error("Attach the recording as the 'audio' file field.", 400)
+    ext = upload.filename.rsplit(".", 1)[-1].lower() if "." in upload.filename else ""
+    if ext not in ALLOWED_EXTENSIONS:
+        return _error(f"Unsupported audio format '.{ext}'.", 415)
+    audio = upload.read(cfg.max_audio_mb * 1024 * 1024 + 1)
+    if not audio:
+        return _error("The recording is empty.", 400)
+    if len(audio) > cfg.max_audio_mb * 1024 * 1024:
+        return _error(f"Recording is larger than {cfg.max_audio_mb} MB.", 413)
+    language = (request.form.get("language") or "").strip().lower() or None
+    if language is not None and not (len(language) == 2 and language.isalpha()):
+        return _error("language must be a two-letter code such as 'en'.", 400)
+    # Optional spelling hint (contact names); Whisper reads only ~224 tokens.
+    hint = " ".join((request.form.get("hint") or "").split())[:500] or None
+
+    try:
+        text = current_app.config["TRANSCRIBER"].transcribe(audio, f"note.{ext}", language, hint)
+    except AIServiceError as e:
+        return _error(str(e), e.status)
+    return jsonify({"text": text[: cfg.max_note_chars]})

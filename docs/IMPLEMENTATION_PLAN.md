@@ -93,6 +93,19 @@ Original plan:
 - **Backend:** `APP_ENV=production` (fail-fast checks, required token, rate limit, waitress, Docker). See `docs/DEPLOYMENT.md`.
 - **Devices:** tested on Android 16 (API 36) and Android 10 (API 29) emulators. The iOS project and notification setup (permissions, action categories) exist but are **untested** (they need macOS and Xcode).
 
+### Phase 6: App lock and voice notes (built)
+- **App lock** (`services/app_lock.dart`, `widgets/lock_screen.dart`):
+  - Uses the phone's own biometrics, PIN or pattern via `local_auth`; the app stores no PIN of its own.
+  - Locks on launch, and after the chosen time away (immediately, 1 or 5 minutes).
+  - Turning the lock on or off requires authenticating.
+  - It switches itself off if the phone has no screen lock, so you're never locked out.
+  - While on, the window has FLAG_SECURE (hidden in Recent apps, no screenshots) and reminder notifications are `secret` on the lock screen.
+  - Lock settings are never included in backups.
+- **Voice notes** (`widgets/voice_note_button.dart`, `POST /api/transcribe`):
+  - Records 16 kHz mono AAC (max 5 minutes). Groq Whisper (`whisper-large-v3-turbo`) transcribes it, using contact names as a spelling hint.
+  - The text is appended to the note for review, and the recording is deleted.
+  - Whisper hallucinates on silence ("Thank you.", "Outro Music", or echoing the hint). The app skips uploads whose measured level is clearly silent, and the backend drops transcripts that are only a known hallucination or a piece of the hint.
+
 ### M6 — Phase 6: Advanced (remaining)
 - Natural-language search: app sends the query plus a compact, locally retrieved subset of records to `POST /api/ask`; answer must cite record ids, UI separates "From your records" vs "Suggestions".
 - Conversation summaries, voice-to-text, app lock (PIN/biometric via `local_auth`), export/backup.

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app.dart';
 import 'data/database.dart';
 import 'data/repositories.dart';
+import 'services/app_lock.dart';
 import 'services/notifications.dart';
 
 Future<void> main() async {
@@ -13,6 +14,7 @@ Future<void> main() async {
   final notifications = NotificationService.instance;
   notifications.onResponse = handleNotificationResponse;
   await notifications.init();
+  await AppLock.instance.init(); // locks at startup when enabled
 
   runApp(const PeoplesApp());
   WidgetsBinding.instance.addPostFrameCallback((_) async {

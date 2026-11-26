@@ -140,7 +140,39 @@ class AiApi {
     return AskAnswer.fromJson(body);
   }
 
-  Future<Map<String, dynamic>> _post(String path, Map<String, Object?> payload) async {
+  /// Transcribes a voice-note recording. [hint] (e.g. contact names) helps
+  /// the speech model spell names the way the user does.
+  Future<String> transcribe({
+    required List<int> audio,
+    required String filename,
+    String? language,
+    String? hint,
+  }) async {
+    final body = await _send('/api/transcribe', const Duration(seconds: 120), (uri, headers) {
+      final req = http.MultipartRequest('POST', uri)
+        ..headers.addAll(headers)
+        ..files.add(http.MultipartFile.fromBytes('audio', audio, filename: filename));
+      if (language != null) req.fields['language'] = language;
+      if (hint != null && hint.isNotEmpty) req.fields['hint'] = hint;
+      return _client.send(req).then(http.Response.fromStream);
+    });
+    return (body['text'] as String?) ?? '';
+  }
+
+  Future<Map<String, dynamic>> _post(String path, Map<String, Object?> payload) =>
+      _send(path, const Duration(seconds: 90), (uri, headers) {
+        return _client.post(uri,
+            headers: {...headers, 'Content-Type': 'application/json'},
+            body: jsonEncode(payload));
+      });
+
+  /// Resolves the backend URL and token, sends the request and maps errors to
+  /// user-facing [ApiException]s.
+  Future<Map<String, dynamic>> _send(
+    String path,
+    Duration timeout,
+    Future<http.Response> Function(Uri uri, Map<String, String> headers) send,
+  ) async {
     final base = (await settings.get(SettingsRepository.backendUrl)) ??
         SettingsRepository.defaultBackendUrl;
     final token = await settings.get(SettingsRepository.appToken);
@@ -150,16 +182,8 @@ class AiApi {
 
     final http.Response res;
     try {
-      res = await _client
-          .post(
-            uri,
-            headers: {
-              'Content-Type': 'application/json',
-              if (token != null && token.isNotEmpty) 'X-App-Token': token,
-            },
-            body: jsonEncode(payload),
-          )
-          .timeout(const Duration(seconds: 90));
+      res = await send(uri, {if (token != null && token.isNotEmpty) 'X-App-Token': token})
+          .timeout(timeout);
     } on TimeoutException {
       throw ApiException('The AI service took too long to respond.');
     } catch (_) {

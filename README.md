@@ -52,4 +52,6 @@ On the Android emulator the default backend URL `http://10.0.2.2:5000` reaches y
 Plain HTTP is allowed in **debug builds only** (`android/app/src/debug/AndroidManifest.xml`). Release builds need an HTTPS backend; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 - **Backup:** Settings → Export all data / Restore from backup. Data lives only on the phone, so keep a backup.
+- **App lock:** Settings → App lock. Unlock with fingerprint, face or the phone's screen lock. It needs a screen lock set up on the phone.
+- **Voice notes:** on the note screen, tap "Record a voice note". The recording is transcribed by the backend (Groq Whisper, needs `GROQ_API_KEY`) into the note box for you to review, then deleted.
 - **iOS:** the `ios/` project and notification setup are included, but building and testing them needs a Mac with Xcode (`flutter build ios`). They're untested.

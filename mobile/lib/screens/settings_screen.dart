@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../data/repositories.dart';
 import '../services/ai_api.dart' show backendUrlProblem;
+import '../services/app_lock.dart';
 import '../services/availability.dart';
 import '../services/backup.dart';
 import '../services/follow_up.dart';
@@ -102,6 +103,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   static String _n(int n, String one, String many) => '$n ${n == 1 ? one : many}';
+
+  Future<void> _toggleLock(bool on) async {
+    final result = await AppLock.instance.requestEnabled(on);
+    if (!mounted) return;
+    switch (result) {
+      case UnlockResult.unlocked:
+        showSnack(context, on ? 'App lock is on.' : 'App lock is off.');
+        // Notification text visibility follows the lock setting.
+        await NotificationService.instance.refreshAll();
+      case UnlockResult.noScreenLock:
+        showSnack(context, 'Set up a screen lock (PIN, pattern or fingerprint) in '
+            'Android settings first.');
+      case UnlockResult.unavailable:
+        showSnack(context, 'App lock is not available on this device.');
+      case UnlockResult.cancelled:
+        break;
+    }
+  }
 
   Future<void> _import() async {
     try {
@@ -412,6 +431,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: _import,
           ),
           const Divider(height: 32),
+          Text('App lock', style: theme.textTheme.titleMedium),
+          ListenableBuilder(
+            listenable: AppLock.instance,
+            builder: (context, _) {
+              final lock = AppLock.instance;
+              return Column(children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.lock_outline),
+                  title: const Text('Lock the app'),
+                  subtitle: const Text('Unlock with fingerprint, face or your screen lock. '
+                      'Also hides the app in Recent apps and notification text on the lock screen.'),
+                  value: lock.enabled,
+                  onChanged: _toggleLock,
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  enabled: lock.enabled,
+                  leading: const Icon(Icons.timer_outlined),
+                  title: const Text('Lock after leaving the app'),
+                  trailing: DropdownButton<int>(
+                    value: AutoLockPolicy.graceOptions.contains(lock.graceSeconds)
+                        ? lock.graceSeconds
+                        : AutoLockPolicy.defaultGraceSeconds,
+                    onChanged: lock.enabled ? (v) => lock.setGraceSeconds(v!) : null,
+                    items: const [
+                      DropdownMenuItem(value: 0, child: Text('Immediately')),
+                      DropdownMenuItem(value: 60, child: Text('After 1 minute')),
+                      DropdownMenuItem(value: 300, child: Text('After 5 minutes')),
+                    ],
+                  ),
+                ),
+              ]);
+            },
+          ),
+          const Divider(height: 32),
           const ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(Icons.lock_outline),
@@ -424,7 +479,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             contentPadding: EdgeInsets.zero,
             leading: Icon(Icons.construction),
             title: Text('Coming soon'),
-            subtitle: Text('App lock, voice notes.'),
+            subtitle: Text('Encrypted backups, cloud backup.'),
           ),
         ],
       ),
