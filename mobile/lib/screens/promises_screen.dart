@@ -32,7 +32,7 @@ class _PromisesScreenState extends State<PromisesScreen> with RefreshOnDataChang
         return (await repo.open()).where((c) => c.isOverdue(now)).toList();
       case _Filter.upcoming:
         return (await repo.open())
-            .where((c) => c.dueDate != null && !c.dueDate!.isBefore(now))
+            .where((c) => c.dueDate != null && !c.isOverdue(now))
             .toList();
       case _Filter.snoozed:
         return repo.byStatus([CommitmentStatus.snoozed]);

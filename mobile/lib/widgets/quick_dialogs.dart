@@ -291,10 +291,7 @@ class CommitmentTile extends StatelessWidget {
             case 'person':
               onOpenPerson?.call();
             case 'snooze':
-              final base = c.dueDate != null && c.dueDate!.isAfter(DateTime.now())
-                  ? c.dueDate!
-                  : DateTime.now();
-              await repo.reschedule(c, base.add(const Duration(days: 1)), snooze: true);
+              await repo.reschedule(c, c.snoozedDueDate(DateTime.now()), snooze: true);
             case 'reschedule':
               final d = await pickDate(context, initial: c.dueDate);
               if (d != null) await repo.reschedule(c, d);

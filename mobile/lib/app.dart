@@ -35,9 +35,8 @@ Future<void> handleNotificationResponse(String? payload, String? action) async {
       return _toast('Marked "${c.description}" as done.');
     }
     if (action == NotificationActions.snooze) {
-      final base = c.dueDate != null && c.dueDate!.isAfter(now) ? c.dueDate! : now;
-      await repo.reschedule(c, base.add(const Duration(days: 1)), snooze: true);
-      return _toast('Snoozed until tomorrow.');
+      await repo.reschedule(c, c.snoozedDueDate(now), snooze: true);
+      return _toast('Snoozed by a day.');
     }
     nav?.push(MaterialPageRoute(builder: (_) => CommitmentFormScreen(commitment: c)));
     return;
@@ -88,19 +87,32 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
-  void _goTo(int i) => setState(() => _index = i);
+  /// Tabs are built the first time they are opened (then kept alive), so
+  /// launch only pays for the Home tab.
+  final _visited = <int>{0};
+
+  void _goTo(int i) => setState(() {
+        _index = i;
+        _visited.add(i);
+      });
+
+  Widget _page(int i) => switch (i) {
+        0 => HomeScreen(onOpenTab: _goTo),
+        1 => const PeopleListScreen(),
+        2 => const PromisesScreen(),
+        3 => const SearchScreen(),
+        _ => const SettingsScreen(),
+      };
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      HomeScreen(onOpenTab: _goTo),
-      const PeopleListScreen(),
-      const PromisesScreen(),
-      const SearchScreen(),
-      const SettingsScreen(),
-    ];
     return Scaffold(
-      body: IndexedStack(index: _index, children: pages),
+      body: IndexedStack(
+        index: _index,
+        children: [
+          for (var i = 0; i < 5; i++) _visited.contains(i) ? _page(i) : const SizedBox.shrink(),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: _goTo,

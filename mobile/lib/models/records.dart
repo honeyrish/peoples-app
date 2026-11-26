@@ -149,8 +149,32 @@ class Commitment {
   bool get isOpen =>
       status == CommitmentStatus.pending || status == CommitmentStatus.snoozed;
 
-  bool isOverdue(DateTime now) =>
-      isOpen && dueDate != null && dueDate!.isBefore(now);
+  /// True when the due date has no time of day (stored as midnight).
+  bool get isDateOnly =>
+      dueDate != null && dueDate!.hour == 0 && dueDate!.minute == 0 && dueDate!.second == 0;
+
+  /// The moment the promise becomes late: the due time, or for date-only
+  /// promises the end of the due day.
+  DateTime? get deadline {
+    final d = dueDate;
+    if (d == null) return null;
+    return isDateOnly ? DateTime(d.year, d.month, d.day + 1) : d;
+  }
+
+  bool isOverdue(DateTime now) => isOpen && deadline != null && !now.isBefore(deadline!);
+
+  /// New due date when snoozing by one day: one day after the due date, or
+  /// after now if that is later. Date-only promises stay date-only.
+  DateTime snoozedDueDate(DateTime now) {
+    final d = dueDate;
+    if (d == null || isDateOnly) {
+      final today = DateTime(now.year, now.month, now.day);
+      final base = (d != null && d.isAfter(today)) ? d : today;
+      return DateTime(base.year, base.month, base.day + 1);
+    }
+    final base = d.isAfter(now) ? d : now;
+    return base.add(const Duration(days: 1));
+  }
 
   Map<String, Object?> toMap() => {
         if (id != null) 'id': id,
