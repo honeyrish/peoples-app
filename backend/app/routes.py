@@ -1,0 +1,79 @@
+import hmac
+
+from flask import Blueprint, current_app, jsonify, request
+from pydantic import ValidationError
+
+from app.schemas import AskRequest, ExtractRequest
+from app.services.assistant import ground_answer
+from app.services.claude import AIServiceError
+from app.services.validation import validate_extraction
+
+api = Blueprint("api", __name__, url_prefix="/api")
+
+
+def _error(message: str, status: int, **extra):
+    return jsonify({"error": message, **extra}), status
+
+
+@api.before_request
+def check_client_token():
+    expected = current_app.config["APP"].app_client_token
+    if not expected or request.endpoint == "api.health":
+        return None
+    supplied = request.headers.get("X-App-Token", "")
+    if not hmac.compare_digest(supplied, expected):
+        return _error("Unauthorized", 401)
+    return None
+
+
+@api.get("/health")
+def health():
+    return jsonify({"status": "ok"})
+
+
+@api.post("/extract")
+def extract():
+    cfg = current_app.config["APP"]
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return _error("Request body must be a JSON object.", 400)
+    try:
+        req = ExtractRequest.model_validate(body)
+    except ValidationError as e:
+        return _error("Invalid request.", 400, details=e.errors(include_url=False, include_context=False))
+
+    if not req.note.strip():
+        return _error("Note is empty.", 400)
+    if len(req.note) > cfg.max_note_chars:
+        return _error(f"Note exceeds {cfg.max_note_chars} characters.", 413)
+
+    try:
+        raw = current_app.config["EXTRACTOR"].extract(req)
+    except AIServiceError as e:
+        return _error(str(e), e.status)
+
+    result = validate_extraction(raw, req.reference_date, req.known_people, req.person_name)
+    return jsonify(result.model_dump(mode="json"))
+
+
+@api.post("/ask")
+def ask():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return _error("Request body must be a JSON object.", 400)
+    try:
+        req = AskRequest.model_validate(body)
+    except ValidationError as e:
+        return _error("Invalid request.", 400, details=e.errors(include_url=False, include_context=False))
+    if not req.question.strip():
+        return _error("Question is empty.", 400)
+    refs = [r.ref for r in req.records]
+    if len(refs) != len(set(refs)):
+        return _error("Record refs must be unique.", 400)
+
+    try:
+        raw = current_app.config["ASSISTANT"].ask(req)
+    except AIServiceError as e:
+        return _error(str(e), e.status)
+
+    return jsonify(ground_answer(raw, req).model_dump(mode="json"))

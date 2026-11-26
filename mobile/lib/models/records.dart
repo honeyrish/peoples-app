@@ -1,0 +1,288 @@
+import 'person.dart' show parseDate;
+
+/// Where a record came from.
+class RecordSource {
+  static const manual = 'manual';
+  static const ai = 'ai';
+}
+
+class Conversation {
+  final int? id;
+  final int personId;
+  final DateTime conversationDate;
+  final String rawNote;
+  final String? summary;
+  final String source;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  const Conversation({
+    this.id,
+    required this.personId,
+    required this.conversationDate,
+    required this.rawNote,
+    this.summary,
+    this.source = RecordSource.manual,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  Map<String, Object?> toMap() => {
+        if (id != null) 'id': id,
+        'person_id': personId,
+        'conversation_date': conversationDate.toIso8601String(),
+        'raw_note': rawNote,
+        'summary': summary,
+        'source': source,
+        'created_at': createdAt.toIso8601String(),
+        'updated_at': updatedAt.toIso8601String(),
+      };
+
+  factory Conversation.fromMap(Map<String, Object?> m) => Conversation(
+        id: m['id'] as int?,
+        personId: m['person_id'] as int,
+        conversationDate: DateTime.parse(m['conversation_date'] as String),
+        rawNote: m['raw_note'] as String,
+        summary: m['summary'] as String?,
+        source: (m['source'] as String?) ?? RecordSource.manual,
+        createdAt: DateTime.parse(m['created_at'] as String),
+        updatedAt: DateTime.parse(m['updated_at'] as String),
+      );
+}
+
+class Memory {
+  final int? id;
+  final int personId;
+  final int? conversationId;
+  final String content;
+  final String? category;
+  final int importance; // 0 = normal, 1 = important
+  final String source;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  /// Populated by joined queries (e.g. search); not stored.
+  final String? personName;
+
+  const Memory({
+    this.id,
+    required this.personId,
+    this.conversationId,
+    required this.content,
+    this.category,
+    this.importance = 0,
+    this.source = RecordSource.manual,
+    required this.createdAt,
+    required this.updatedAt,
+    this.personName,
+  });
+
+  bool get isImportant => importance > 0;
+
+  Map<String, Object?> toMap() => {
+        if (id != null) 'id': id,
+        'person_id': personId,
+        'conversation_id': conversationId,
+        'content': content,
+        'memory_category': category,
+        'importance': importance,
+        'source': source,
+        'created_at': createdAt.toIso8601String(),
+        'updated_at': updatedAt.toIso8601String(),
+      };
+
+  factory Memory.fromMap(Map<String, Object?> m) => Memory(
+        id: m['id'] as int?,
+        personId: m['person_id'] as int,
+        conversationId: m['conversation_id'] as int?,
+        content: m['content'] as String,
+        category: m['memory_category'] as String?,
+        importance: (m['importance'] as int?) ?? 0,
+        source: (m['source'] as String?) ?? RecordSource.manual,
+        createdAt: DateTime.parse(m['created_at'] as String),
+        updatedAt: DateTime.parse(m['updated_at'] as String),
+        personName: m['person_name'] as String?,
+      );
+}
+
+class CommitmentStatus {
+  static const pending = 'pending';
+  static const completed = 'completed';
+  static const snoozed = 'snoozed';
+  static const cancelled = 'cancelled';
+  static const all = [pending, completed, snoozed, cancelled];
+}
+
+class Commitment {
+  final int? id;
+  final int personId;
+  final int? conversationId;
+  final String description;
+  final DateTime? dueDate;
+  final String status;
+  final String? priority;
+  final String? notes;
+  final String source;
+  final DateTime? completedAt;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  /// Populated by joined queries; not stored.
+  final String? personName;
+
+  Commitment({
+    this.id,
+    required this.personId,
+    this.conversationId,
+    required this.description,
+    this.dueDate,
+    this.status = CommitmentStatus.pending,
+    this.priority,
+    this.notes,
+    this.source = RecordSource.manual,
+    this.completedAt,
+    required this.createdAt,
+    required this.updatedAt,
+    this.personName,
+  }) : assert(CommitmentStatus.all.contains(status));
+
+  bool get isOpen =>
+      status == CommitmentStatus.pending || status == CommitmentStatus.snoozed;
+
+  bool isOverdue(DateTime now) =>
+      isOpen && dueDate != null && dueDate!.isBefore(now);
+
+  Map<String, Object?> toMap() => {
+        if (id != null) 'id': id,
+        'person_id': personId,
+        'conversation_id': conversationId,
+        'description': description,
+        'due_date': dueDate?.toIso8601String(),
+        'status': status,
+        'priority': priority,
+        'notes': notes,
+        'source': source,
+        'completed_at': completedAt?.toIso8601String(),
+        'created_at': createdAt.toIso8601String(),
+        'updated_at': updatedAt.toIso8601String(),
+      };
+
+  factory Commitment.fromMap(Map<String, Object?> m) => Commitment(
+        id: m['id'] as int?,
+        personId: m['person_id'] as int,
+        conversationId: m['conversation_id'] as int?,
+        description: m['description'] as String,
+        dueDate: parseDate(m['due_date']),
+        status: m['status'] as String,
+        priority: m['priority'] as String?,
+        notes: m['notes'] as String?,
+        source: (m['source'] as String?) ?? RecordSource.manual,
+        completedAt: parseDate(m['completed_at']),
+        createdAt: DateTime.parse(m['created_at'] as String),
+        updatedAt: DateTime.parse(m['updated_at'] as String),
+        personName: m['person_name'] as String?,
+      );
+}
+
+const commitmentPriorities = ['low', 'medium', 'high'];
+
+/// A logged follow-up action (e.g. "marked contacted"), shown on the timeline.
+class FollowUpEvent {
+  static const contacted = 'contacted';
+  static const snoozed = 'snoozed';
+  static const rescheduled = 'rescheduled';
+
+  final int? id;
+  final int personId;
+  final DateTime occurredAt;
+  final String kind;
+  final String? note;
+  final DateTime createdAt;
+
+  const FollowUpEvent({
+    this.id,
+    required this.personId,
+    required this.occurredAt,
+    required this.kind,
+    this.note,
+    required this.createdAt,
+  });
+
+  Map<String, Object?> toMap() => {
+        if (id != null) 'id': id,
+        'person_id': personId,
+        'occurred_at': occurredAt.toIso8601String(),
+        'kind': kind,
+        'note': note,
+        'created_at': createdAt.toIso8601String(),
+      };
+
+  factory FollowUpEvent.fromMap(Map<String, Object?> m) => FollowUpEvent(
+        id: m['id'] as int?,
+        personId: m['person_id'] as int,
+        occurredAt: DateTime.parse(m['occurred_at'] as String),
+        kind: m['kind'] as String,
+        note: m['note'] as String?,
+        createdAt: DateTime.parse(m['created_at'] as String),
+      );
+}
+
+const importantDateTypes = [
+  'birthday',
+  'anniversary',
+  'interview',
+  'exam',
+  'competition',
+  'meeting',
+  'deadline',
+  'milestone',
+  'other',
+];
+
+class ImportantDate {
+  final int? id;
+  final int personId;
+  final String title;
+  final DateTime date;
+  final String? eventType;
+  final String? notes;
+  final bool recurring;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  const ImportantDate({
+    this.id,
+    required this.personId,
+    required this.title,
+    required this.date,
+    this.eventType,
+    this.notes,
+    this.recurring = false,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  Map<String, Object?> toMap() => {
+        if (id != null) 'id': id,
+        'person_id': personId,
+        'title': title,
+        'date': date.toIso8601String(),
+        'event_type': eventType,
+        'notes': notes,
+        'recurring': recurring ? 1 : 0,
+        'created_at': createdAt.toIso8601String(),
+        'updated_at': updatedAt.toIso8601String(),
+      };
+
+  factory ImportantDate.fromMap(Map<String, Object?> m) => ImportantDate(
+        id: m['id'] as int?,
+        personId: m['person_id'] as int,
+        title: m['title'] as String,
+        date: DateTime.parse(m['date'] as String),
+        eventType: m['event_type'] as String?,
+        notes: m['notes'] as String?,
+        recurring: (m['recurring'] as int? ?? 0) == 1,
+        createdAt: DateTime.parse(m['created_at'] as String),
+        updatedAt: DateTime.parse(m['updated_at'] as String),
+      );
+}

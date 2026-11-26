@@ -1,0 +1,195 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:intl/intl.dart';
+
+import '../data/repositories.dart';
+import '../models/person.dart';
+import 'assistant_context.dart';
+
+class ApiException implements Exception {
+  final String message;
+  ApiException(this.message);
+  @override
+  String toString() => message;
+}
+
+class ExtractedMemory {
+  String content;
+  final String category;
+  bool selected = true;
+  ExtractedMemory(this.content, this.category);
+}
+
+class ExtractedCommitment {
+  String description;
+  DateTime? dueDate;
+  final String? dueDateText;
+  bool selected = true;
+  ExtractedCommitment(this.description, this.dueDate, this.dueDateText);
+}
+
+class ExtractedDate {
+  String title;
+  DateTime? date;
+  final String? dateText;
+  final String eventType;
+  bool selected;
+  ExtractedDate(this.title, this.date, this.dateText, this.eventType)
+      : selected = date != null; // can only be saved once it has a date
+}
+
+/// Backend suggestions. Mutable so the review screen can edit them in place.
+class ExtractionResult {
+  final String? personName;
+  final int? matchedPersonId;
+  final String summary;
+  final List<ExtractedMemory> memories;
+  final List<ExtractedCommitment> commitments;
+  final List<ExtractedDate> importantDates;
+  final String? followUpSuggestion;
+  final List<String> warnings;
+
+  ExtractionResult({
+    required this.personName,
+    required this.matchedPersonId,
+    required this.summary,
+    required this.memories,
+    required this.commitments,
+    required this.importantDates,
+    required this.followUpSuggestion,
+    required this.warnings,
+  });
+
+  factory ExtractionResult.fromJson(Map<String, dynamic> j) => ExtractionResult(
+        personName: j['person_name'] as String?,
+        matchedPersonId: j['matched_person_id'] as int?,
+        summary: (j['summary'] as String?) ?? '',
+        memories: [
+          for (final m in (j['memories'] as List? ?? const []))
+            ExtractedMemory(m['content'] as String, m['category'] as String),
+        ],
+        commitments: [
+          for (final c in (j['commitments'] as List? ?? const []))
+            ExtractedCommitment(c['description'] as String,
+                parseDate(c['due_date']), c['due_date_text'] as String?),
+        ],
+        importantDates: [
+          for (final d in (j['important_dates'] as List? ?? const []))
+            ExtractedDate(d['title'] as String, parseDate(d['date']),
+                d['date_text'] as String?, d['event_type'] as String),
+        ],
+        followUpSuggestion: j['follow_up_suggestion'] as String?,
+        warnings: [for (final w in (j['warnings'] as List? ?? const [])) w as String],
+      );
+}
+
+class AiApi {
+  final SettingsRepository settings;
+  final http.Client _client;
+
+  AiApi({this.settings = const SettingsRepository(), http.Client? client})
+      : _client = client ?? http.Client();
+
+  Future<ExtractionResult> extract({
+    required String note,
+    required DateTime referenceDate,
+    String? personName,
+    List<Person> knownPeople = const [],
+  }) async {
+    final body = await _post('/api/extract', {
+      'note': note,
+      'reference_date': DateFormat('yyyy-MM-dd').format(referenceDate),
+      'person_name': personName,
+      'known_people': [
+        for (final p in knownPeople.take(500)) {'id': p.id, 'name': p.name},
+      ],
+    });
+    return ExtractionResult.fromJson(body);
+  }
+
+  /// Asks a natural-language question about [records] (already retrieved on
+  /// the device). The backend only answers from these records.
+  Future<AskAnswer> ask({
+    required String question,
+    required DateTime today,
+    required List<AssistantRecord> records,
+  }) async {
+    final body = await _post('/api/ask', {
+      'question': question,
+      'today': DateFormat('yyyy-MM-dd').format(today),
+      'records': [for (final r in records) r.toJson()],
+    });
+    return AskAnswer.fromJson(body);
+  }
+
+  Future<Map<String, dynamic>> _post(String path, Map<String, Object?> payload) async {
+    final base = (await settings.get(SettingsRepository.backendUrl)) ??
+        SettingsRepository.defaultBackendUrl;
+    final token = await settings.get(SettingsRepository.appToken);
+    final uri = Uri.parse('${base.replaceAll(RegExp(r'/+$'), '')}$path');
+
+    final http.Response res;
+    try {
+      res = await _client
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              if (token != null && token.isNotEmpty) 'X-App-Token': token,
+            },
+            body: jsonEncode(payload),
+          )
+          .timeout(const Duration(seconds: 90));
+    } on TimeoutException {
+      throw ApiException('The AI service took too long to respond.');
+    } catch (_) {
+      throw ApiException('Could not reach the backend at $base. Check Settings.');
+    }
+
+    Map<String, dynamic>? body;
+    try {
+      body = jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (_) {
+      body = null;
+    }
+    if (res.statusCode != 200 || body == null) {
+      throw ApiException((body?['error'] as String?) ?? 'Backend error (${res.statusCode}).');
+    }
+    return body;
+  }
+}
+
+class AskFact {
+  final String text;
+  final List<String> refs;
+  const AskFact(this.text, this.refs);
+}
+
+class AskAnswer {
+  final String answer;
+  final List<AskFact> facts;
+  final List<String> suggestions;
+  final bool grounded;
+  final List<String> warnings;
+
+  const AskAnswer({
+    required this.answer,
+    required this.facts,
+    required this.suggestions,
+    required this.grounded,
+    required this.warnings,
+  });
+
+  factory AskAnswer.fromJson(Map<String, dynamic> j) => AskAnswer(
+        answer: (j['answer'] as String?) ?? '',
+        facts: [
+          for (final f in (j['facts'] as List? ?? const []))
+            AskFact(f['text'] as String, [for (final r in (f['refs'] as List)) r as String]),
+        ],
+        suggestions: [for (final s in (j['suggestions'] as List? ?? const [])) s as String],
+        grounded: j['grounded'] == true,
+        warnings: [for (final w in (j['warnings'] as List? ?? const [])) w as String],
+      );
+}

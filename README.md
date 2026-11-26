@@ -1,0 +1,52 @@
+# People's App
+
+AI-assisted Personal Relationship Manager. Spec: [REQUIREMENTS.md](REQUIREMENTS.md) · Roadmap: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)
+
+- `backend/`: Flask API that turns free-text conversation notes into suggested memories, promises and dates using Claude. It's stateless, and the API key stays on the server.
+- `mobile/`: Flutter app with local SQLite storage. It covers people, profiles, the dashboard, promises, search, conversation notes and AI review.
+
+## Backend
+
+```powershell
+cd backend
+py -m venv .venv
+.\.venv\Scripts\pip install -r requirements.txt
+copy .env.example .env        # pick AI_PROVIDER and set its key (see below)
+.\.venv\Scripts\python -m pytest -q
+.\.venv\Scripts\python run.py # http://localhost:5000/api/health
+```
+
+**AI provider** (set in `backend/.env`):
+
+| `AI_PROVIDER` | Key | Default model | Notes |
+|---|---|---|---|
+| `groq` | `GROQ_API_KEY` from console.groq.com/keys | `openai/gpt-oss-120b` (`GROQ_MODEL`) | Free tier (about 30 requests/min, 1,000/day) |
+| `anthropic` | `ANTHROPIC_API_KEY` from platform.claude.com | `claude-opus-5-5` (`AI_MODEL`) | Paid per token |
+
+`POST /api/extract`: suggests memories, promises and dates from a note.
+```json
+{ "note": "Met Rahul today...", "reference_date": "2026-11-26",
+  "person_name": "Rahul", "known_people": [{"id": 1, "name": "Rahul Sharma"}] }
+```
+
+`POST /api/ask`: answers a question using only the records sent. Every fact cites its refs.
+```json
+{ "question": "Who is learning Kotlin?", "today": "2026-11-26",
+  "records": [{"ref": "m4", "kind": "memory", "person": "Rahul Sharma", "text": "Learning Kotlin"}] }
+```
+
+## Mobile
+
+Requires the [Flutter SDK](https://docs.flutter.dev/get-started/install) (tested with 3.50.1, installed at `%USERPROFILE%\dev\flutter`). Running on a device or emulator also needs Android Studio / the Android SDK.
+
+```powershell
+cd mobile
+flutter pub get
+flutter analyze
+flutter test
+flutter run
+```
+
+On the Android emulator the default backend URL `http://10.0.2.2:5000` reaches your PC. To use a real phone, change it in **Settings** to your PC's LAN IP.
+
+Plain HTTP is allowed in **debug builds only** (`android/app/src/debug/AndroidManifest.xml`). Release builds need an HTTPS backend.

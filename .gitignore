@@ -1,0 +1,23 @@
+# Secrets: never commit real .env files (API keys live there)
+.env
+.env.*
+!.env.example
+
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Flutter / Dart (pubspec.lock is committed on purpose: it pins app dependencies)
+mobile/.dart_tool/
+mobile/build/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+*.iml
+.idea/
+
+# Editor / OS
+.vscode/
+Thumbs.db
+.DS_Store
