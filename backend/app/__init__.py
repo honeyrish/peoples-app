@@ -3,8 +3,10 @@ from typing import Optional
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.config import Config
+from app.ratelimit import RateLimiter
 from app.services.assistant import Assistant
 from app.services.extractor import Extractor
 
@@ -14,13 +16,33 @@ def create_app(
     extractor: Optional[Extractor] = None,
     assistant: Optional[Assistant] = None,
 ) -> Flask:
-    load_dotenv()
-    config = config or Config.from_env()
+    if config is None:
+        # Only read .env when configuring from the environment; an explicit
+        # Config (tests) must not pick up the developer's real secrets.
+        load_dotenv()
+        config = Config.from_env()
+    if config.is_production:
+        problems = config.production_problems()
+        if problems:
+            # Fail fast: an unsafe deployment should not start at all.
+            raise RuntimeError("Refusing to start in production:\n- " + "\n- ".join(problems))
 
     app = Flask(__name__)
     app.config["APP"] = config
+    app.config["RATE_LIMITER"] = RateLimiter(config.rate_limit_per_minute)
     # Cap request bodies. /api/ask carries up to 400 short records.
     app.config["MAX_CONTENT_LENGTH"] = 768 * 1024
+    if config.trust_proxy:
+        # Behind an HTTPS-terminating proxy: trust one hop of X-Forwarded-*.
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+    @app.after_request
+    def security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Cache-Control", "no-store")  # answers contain personal data
+        if config.is_production:
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+        return response
 
     if extractor is None or assistant is None:
         from app.services.assistant import LLMAssistant

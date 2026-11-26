@@ -14,6 +14,14 @@ class PeopleListScreen extends StatefulWidget {
 }
 
 class _PeopleListScreenState extends State<PeopleListScreen> with RefreshOnDataChange {
+  final _debounce = Debouncer();
+
+  @override
+  void dispose() {
+    _debounce.dispose();
+    super.dispose();
+  }
+
   String _query = '';
   String? _category;
   bool _sortByFollowUp = false;
@@ -64,10 +72,11 @@ class _PeopleListScreenState extends State<PeopleListScreen> with RefreshOnDataC
             child: SearchBar(
               hintText: 'Search by name',
               leading: const Icon(Icons.search),
-              onChanged: (v) {
+              onChanged: (v) => _debounce(() {
+                if (!mounted) return;
                 _query = v;
                 reload();
-              },
+              }),
             ),
           ),
           SizedBox(

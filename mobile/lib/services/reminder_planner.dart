@@ -56,6 +56,10 @@ class PlannedReminder {
   final int? commitmentId;
   final int? importantDateId;
 
+  /// Sent "as soon as possible" because its time already passed. Its key must
+  /// not depend on that (moving) send time, or it would be re-sent every sync.
+  final bool overdue;
+
   const PlannedReminder({
     required this.key,
     required this.type,
@@ -65,11 +69,25 @@ class PlannedReminder {
     this.personId,
     this.commitmentId,
     this.importantDateId,
+    this.overdue = false,
   });
 
   /// Tells the app what to open when the notification is tapped.
   String get payload =>
       commitmentId != null ? 'commitment:$commitmentId' : 'person:${personId ?? 0}';
+
+  PlannedReminder _withContentKey() => PlannedReminder(
+        key: '$key#${contentFingerprint(
+            '$title\n$body\n${overdue ? 'overdue' : scheduledAt.toIso8601String()}')}',
+        type: type,
+        title: title,
+        body: body,
+        scheduledAt: scheduledAt,
+        personId: personId,
+        commitmentId: commitmentId,
+        importantDateId: importantDateId,
+        overdue: overdue,
+      );
 }
 
 /// A reminder row already stored in the database.
@@ -121,6 +139,7 @@ List<PlannedReminder> planReminders({
           ? 'This check-in is overdue. A quick message goes a long way.'
           : 'Time for your check-in with ${p.name.split(' ').first}.',
       scheduledAt: avail.adjust(overdue ? soon : due),
+      overdue: overdue,
       personId: p.id,
     ));
   }
@@ -140,6 +159,7 @@ List<PlannedReminder> planReminders({
       title: overdue ? 'Overdue promise' : 'Promise due',
       body: who == null ? c.description : '${c.description} — for $who',
       scheduledAt: avail.adjust(overdue ? soon : at),
+      overdue: overdue,
       personId: c.personId,
       commitmentId: c.id,
     ));
@@ -160,6 +180,7 @@ List<PlannedReminder> planReminders({
         title: 'Today · $label',
         body: _dateBody(d, who),
         scheduledAt: avail.adjust(dayOf.isBefore(now) ? soon : dayOf),
+        overdue: dayOf.isBefore(now),
         personId: d.personId,
         importantDateId: d.id,
       ));
@@ -181,8 +202,23 @@ List<PlannedReminder> planReminders({
     }
   }
 
-  out.sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
-  return out.length > maxScheduledReminders ? out.sublist(0, maxScheduledReminders) : out;
+  // The key also fingerprints the wording and send time, so renaming a person,
+  // promise or date, or changing the reminder time or availability window,
+  // replaces the scheduled notification instead of leaving a stale one.
+  final keyed = [for (final r in out) r._withContentKey()];
+  keyed.sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
+  return keyed.length > maxScheduledReminders ? keyed.sublist(0, maxScheduledReminders) : keyed;
+}
+
+/// 32-bit FNV-1a: small, stable across runs and Dart versions (unlike
+/// String.hashCode), which matters because keys are persisted.
+String contentFingerprint(String s) {
+  var h = 0x811c9dc5;
+  for (final unit in s.codeUnits) {
+    h ^= unit;
+    h = (h * 0x01000193) & 0xffffffff;
+  }
+  return h.toRadixString(16).padLeft(8, '0');
 }
 
 /// Which planned reminders are new, and which existing ones are obsolete.

@@ -123,9 +123,8 @@ class _HomeScreenState extends State<HomeScreen> with RefreshOnDataChange {
                     IconButton(
                       tooltip: 'Snooze 1 day',
                       icon: const Icon(Icons.snooze),
-                      onPressed: () => const PeopleRepository().rescheduleFollowUp(
-                          p, DateTime.now().add(const Duration(days: 1)),
-                          snooze: true),
+                      onPressed: () =>
+                          const PeopleRepository().snoozeFollowUp(p, DateTime.now()),
                     ),
                     IconButton(
                       tooltip: 'Mark contacted',

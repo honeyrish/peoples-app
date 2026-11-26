@@ -170,9 +170,8 @@ class _PersonProfileScreenState extends State<PersonProfileScreen> with RefreshO
                     children: [
                       if (p.nextFollowUpAt != null) ...[
                         TextButton(
-                          onPressed: () => const PeopleRepository().rescheduleFollowUp(
-                              p, p.nextFollowUpAt!.add(const Duration(days: 1)),
-                              snooze: true),
+                          onPressed: () =>
+                              const PeopleRepository().snoozeFollowUp(p, DateTime.now()),
                           child: const Text('Snooze 1 day'),
                         ),
                         TextButton(

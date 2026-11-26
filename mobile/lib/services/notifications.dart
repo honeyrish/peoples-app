@@ -32,6 +32,9 @@ class NotificationService {
   bool _ready = false;
   bool _syncing = false;
   bool _dirty = false;
+
+  /// True until the first sync of this app launch has re-registered alarms.
+  bool _refreshOnNextSync = true;
   Timer? _debounce;
 
   /// Called with (payload, actionId) when the user taps a notification or
@@ -56,7 +59,7 @@ class NotificationService {
     }
     await _plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('ic_stat_notify'),
       ),
       onDidReceiveNotificationResponse: (r) => onResponse?.call(r.payload, r.actionId),
     );
@@ -145,7 +148,24 @@ class NotificationService {
       openCommitments: await const CommitmentRepository().open(),
       importantDates: await const ImportantDateRepository().all(),
     );
-    final existing = await reminders.scheduled();
+    var existing = await reminders.scheduled();
+
+    // Android drops an app's alarms on "Force stop" (and some vendors do so
+    // when killing apps), while our table still says "scheduled". Once per
+    // launch, release every *future* reminder so the diff below registers it
+    // again. Past ones were already delivered and are kept, so they are never
+    // re-sent.
+    if (_refreshOnNextSync) {
+      _refreshOnNextSync = false;
+      final soon = now.add(const Duration(seconds: 10));
+      final future = [for (final e in existing) if (e.scheduledAt.isAfter(soon)) e];
+      for (final e in future) {
+        await _plugin.cancel(id: e.id);
+      }
+      await reminders.setStatus([for (final e in future) e.id], 'cancelled');
+      existing = [for (final e in existing) if (!e.scheduledAt.isAfter(soon)) e];
+    }
+
     final diff = diffReminders(existing, planned);
 
     for (final e in diff.toCancel) {

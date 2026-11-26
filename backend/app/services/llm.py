@@ -76,10 +76,11 @@ class GroqLLM:
         except groq.RateLimitError as e:
             raise AIServiceError("AI service is busy (rate limit). Try again shortly.", 503) from e
         except groq.BadRequestError as e:
-            log.error("Groq bad request: %s", e)
+            # Never log the body: Groq echoes the failed generation (personal data).
+            log.error("Groq bad request (status %s)", e.status_code)
             raise AIServiceError("AI request was rejected.", 502) from e
         except groq.APIStatusError as e:
-            log.error("Groq API error %s: %s", e.status_code, e)
+            log.error("Groq API error (status %s, %s)", e.status_code, type(e).__name__)
             raise AIServiceError("AI service error.", 502) from e
         except groq.APIConnectionError as e:
             raise AIServiceError("Could not reach the AI service.", 503) from e

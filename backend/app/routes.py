@@ -21,8 +21,22 @@ def check_client_token():
     if not expected or request.endpoint == "api.health":
         return None
     supplied = request.headers.get("X-App-Token", "")
-    if not hmac.compare_digest(supplied, expected):
+    if not hmac.compare_digest(supplied.encode(), expected.encode()):
         return _error("Unauthorized", 401)
+    return None
+
+
+@api.before_request
+def rate_limit():
+    if request.endpoint == "api.health":
+        return None
+    # Per app token when set (one per install/user), else per client IP.
+    key = request.headers.get("X-App-Token") or request.remote_addr or "unknown"
+    retry_after = current_app.config["RATE_LIMITER"].check(key)
+    if retry_after:
+        response, status = _error("Too many AI requests. Try again in a minute.", 429)
+        response.headers["Retry-After"] = str(int(retry_after) + 1)
+        return response, status
     return None
 
 

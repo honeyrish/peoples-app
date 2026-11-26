@@ -77,7 +77,9 @@ class LLMExtractor:
         try:
             return RawExtraction.model_validate(data)
         except ValidationError as e:
-            log.error("AI output failed validation: %s", e)
+            # Field locations only: messages would echo personal data from the note.
+            log.error("AI output failed validation (%d errors at %s)", e.error_count(),
+                      [err["loc"] for err in e.errors()][:5])
             raise ExtractionError("AI returned malformed data.") from e
 
 

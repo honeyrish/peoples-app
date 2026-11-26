@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Release builds shrink unused resources. flutter_local_notifications looks
+     up the notification icon by name at runtime, so R8 cannot see it is used:
+     keep it explicitly, or notifications fail silently in release builds. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_notify" />

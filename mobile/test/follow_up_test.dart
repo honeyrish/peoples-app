@@ -1,7 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:peoples_app/data/repositories.dart';
+import 'package:peoples_app/models/person.dart';
 import 'package:peoples_app/models/records.dart';
+import 'package:peoples_app/services/availability.dart';
 import 'package:peoples_app/services/follow_up.dart';
+import 'package:peoples_app/services/reminder_planner.dart';
 
 void main() {
   final now = DateTime(2026, 11, 26, 9); // Thursday
@@ -36,6 +39,33 @@ void main() {
     test('ignores malformed time', () {
       expect(FollowUpScheduler.parseTime('25:00'), isNull);
       expect(FollowUpScheduler.parseTime('7:05'), (7, 5));
+    });
+  });
+
+  group('PeopleRepository.snoozedFollowUp', () {
+    final night = DateTime(2026, 11, 27, 0, 47); // Friday, just after midnight
+    Person p(DateTime? next, {String? time}) => Person(
+        id: 1, name: 'R', nextFollowUpAt: next, preferredTime: time,
+        createdAt: night, updatedAt: night);
+
+    tearDown(() => SettingsRepository.prefs = const ReminderPrefs());
+
+    test('overdue follow-up moves to tomorrow at the default time, not 24h from now', () {
+      expect(PeopleRepository.snoozedFollowUp(p(DateTime(2026, 11, 26, 10)), night),
+          DateTime(2026, 11, 28, 10));
+    });
+
+    test('uses the preferred time and skips unavailable days', () {
+      SettingsRepository.prefs = const ReminderPrefs(
+          availability: Availability(days: {1, 2, 3, 4, 5}, startMinutes: 0, endMinutes: 1440));
+      // Tomorrow is Saturday -> next available day is Monday.
+      expect(PeopleRepository.snoozedFollowUp(p(DateTime(2026, 11, 26), time: '18:30'), night),
+          DateTime(2026, 11, 30, 18, 30));
+    });
+
+    test('future follow-up moves one day after its due day', () {
+      expect(PeopleRepository.snoozedFollowUp(p(DateTime(2026, 12, 3, 10)), night),
+          DateTime(2026, 12, 4, 10));
     });
   });
 

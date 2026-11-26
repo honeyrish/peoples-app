@@ -21,6 +21,13 @@ class _SearchScreenState extends State<SearchScreen> {
   String _query = '';
   bool _askMode = false;
   Future<(List<Person>, List<Memory>)>? _future;
+  final _debounce = Debouncer();
+
+  @override
+  void dispose() {
+    _debounce.dispose();
+    super.dispose();
+  }
 
   void _search(String q) {
     setState(() {
@@ -77,7 +84,9 @@ class _SearchScreenState extends State<SearchScreen> {
         child: SearchBar(
           hintText: 'Try "Kotlin" or a name',
           leading: const Icon(Icons.search),
-          onChanged: _search,
+          onChanged: (v) => _debounce(() {
+            if (mounted) _search(v);
+          }),
         ),
       ),
       Expanded(

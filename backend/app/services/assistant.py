@@ -137,7 +137,9 @@ class LLMAssistant:
         try:
             return RawAnswer.model_validate(data)
         except ValidationError as e:
-            log.error("AI answer failed validation: %s", e)
+            # Field locations only: messages would echo personal data from the answer.
+            log.error("AI answer failed validation (%d errors at %s)", e.error_count(),
+                      [err["loc"] for err in e.errors()][:5])
             raise AIServiceError("AI returned malformed data.") from e
 
 

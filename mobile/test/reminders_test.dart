@@ -65,7 +65,9 @@ void main() {
               eventType: 'birthday', recurring: true, createdAt: now, updatedAt: now),
         ],
       );
-      expect(plan.map((r) => (r.key, r.scheduledAt)), [
+      // Keys are "<occurrence>#<content fingerprint>".
+      expect(plan.every((r) => RegExp(r'#[0-9a-f]{8}$').hasMatch(r.key)), isTrue);
+      expect(plan.map((r) => (r.key.split('#').first, r.scheduledAt)), [
         ('commitment:5:2026-11-27T00:00:00.000', DateTime(2026, 11, 27, 9)),
         ('date:9:2026-12-01T00:00:00.000:before1', DateTime(2026, 11, 30, 9)),
         ('date:9:2026-12-01T00:00:00.000:day', DateTime(2026, 12, 1, 9)),
@@ -99,6 +101,62 @@ void main() {
           ]),
           isEmpty);
     });
+  });
+
+  test('renaming changes the key (so stale notifications are replaced); '
+      'replanning unchanged data keeps it', () {
+    ImportantDate birthday(String title) => ImportantDate(
+        id: 2, personId: 1, title: title, date: DateTime(2026, 11, 28), eventType: 'birthday',
+        recurring: true, createdAt: now, updatedAt: now);
+    final rahul = Person(id: 1, name: 'Rahul', createdAt: now, updatedAt: now);
+    List<String> keys(String title) => planReminders(
+            now: now, prefs: const ReminderPrefs(), people: [rahul],
+            importantDates: [birthday(title)])
+        .map((r) => r.key)
+        .toList();
+
+    final before = keys('Rahul birthday');
+    expect(keys('Rahul birthday'), before);
+    final after = keys('Rahul bday party');
+    expect(after.length, before.length);
+    for (var i = 0; i < before.length; i++) {
+      expect(after[i], isNot(before[i]));
+      expect(after[i].split('#').first, before[i].split('#').first);
+    }
+    final diff = diffReminders(
+        [for (var i = 0; i < before.length; i++) ExistingReminder(i, before[i], now)],
+        planReminders(now: now, prefs: const ReminderPrefs(), people: [rahul],
+            importantDates: [birthday('Rahul bday party')]));
+    expect(diff.toCancel, hasLength(2));
+    expect(diff.toSchedule, hasLength(2));
+  });
+
+  test('changing the reminder time re-keys (so it is rescheduled)', () {
+    final promise = Commitment(id: 5, personId: 1, description: 'Send notes',
+        dueDate: DateTime(2026, 11, 27), createdAt: now, updatedAt: now);
+    String keyAt(int minutes) => planReminders(
+            now: now, prefs: ReminderPrefs(reminderMinutes: minutes), openCommitments: [promise])
+        .single
+        .key;
+    expect(keyAt(9 * 60), isNot(keyAt(8 * 60 + 30)));
+    expect(keyAt(9 * 60), keyAt(9 * 60));
+  });
+
+  test('an overdue reminder keeps the same key as time passes (never re-sent)', () {
+    final late = Person(id: 1, name: 'Priya', nextFollowUpAt: DateTime(2026, 11, 20, 10),
+        createdAt: now, updatedAt: now);
+    List<PlannedReminder> at(DateTime t) =>
+        planReminders(now: t, prefs: const ReminderPrefs(), people: [late]);
+    final first = at(now).single;
+    final later = at(now.add(const Duration(hours: 3))).single;
+    expect(first.overdue, isTrue);
+    expect(later.scheduledAt, isNot(first.scheduledAt)); // "soon" moves...
+    expect(later.key, first.key); // ...but the identity does not
+  });
+
+  test('contentFingerprint is stable', () {
+    expect(contentFingerprint(''), '811c9dc5');
+    expect(contentFingerprint('a'), 'e40c292c');
   });
 
   test('diffReminders schedules new keys and cancels obsolete ones', () {

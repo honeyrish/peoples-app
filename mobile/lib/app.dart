@@ -51,8 +51,8 @@ Future<void> handleNotificationResponse(String? payload, String? action) async {
       return _toast('Marked ${p.name} as contacted.');
     }
     if (action == NotificationActions.snooze) {
-      await repo.rescheduleFollowUp(p, now.add(const Duration(days: 1)), snooze: true);
-      return _toast('Follow-up snoozed until tomorrow.');
+      await repo.snoozeFollowUp(p, now);
+      return _toast('Follow-up snoozed by a day.');
     }
     nav?.push(MaterialPageRoute(builder: (_) => PersonProfileScreen(personId: id)));
   }

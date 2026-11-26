@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 
@@ -24,6 +26,21 @@ mixin RefreshOnDataChange<T extends StatefulWidget> on State<T> {
     dataChanged.removeListener(_onChanged);
     super.dispose();
   }
+}
+
+/// Runs [action] once input has paused for [delay] (e.g. search-as-you-type),
+/// instead of querying the database on every keystroke.
+class Debouncer {
+  final Duration delay;
+  Timer? _timer;
+  Debouncer([this.delay = const Duration(milliseconds: 250)]);
+
+  void call(VoidCallback action) {
+    _timer?.cancel();
+    _timer = Timer(delay, action);
+  }
+
+  void dispose() => _timer?.cancel();
 }
 
 String formatDate(DateTime? d) => d == null ? '—' : DateFormat.yMMMd().format(d);

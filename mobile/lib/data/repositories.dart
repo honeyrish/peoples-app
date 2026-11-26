@@ -109,6 +109,28 @@ class PeopleRepository {
   Future<void> markContacted(Person p, DateTime when, {String? note}) =>
       _updateAndLog(withContact(p, when), FollowUpEvent.contacted, when, note);
 
+  /// Snoozes a follow-up by a day: the day after its due date (or after today,
+  /// if it is already due), at the person's preferred time (default 10:00),
+  /// moved into the availability window.
+  Future<void> snoozeFollowUp(Person p, DateTime now) =>
+      rescheduleFollowUp(p, snoozedFollowUp(p, now), snooze: true);
+
+  static DateTime snoozedFollowUp(Person p, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    final due = p.nextFollowUpAt;
+    final dueDay = due == null ? today : DateTime(due.year, due.month, due.day);
+    final base = dueDay.isAfter(today) ? dueDay : today;
+    final avail = SettingsRepository.prefs.availability;
+    final (h, m) =
+        FollowUpScheduler.parseTime(p.preferredTime) ?? (FollowUpScheduler.defaultHour, 0);
+    final minutes = avail.clampMinutes(h * 60 + m);
+    for (var i = 1; i <= 8; i++) {
+      final day = DateTime(base.year, base.month, base.day + i);
+      if (avail.allowsDay(day.weekday)) return day.add(Duration(minutes: minutes));
+    }
+    return DateTime(base.year, base.month, base.day + 1).add(Duration(minutes: minutes));
+  }
+
   /// Pushes the next follow-up to [to] without recording a contact.
   Future<void> rescheduleFollowUp(Person p, DateTime to, {bool snooze = false}) =>
       _updateAndLog(

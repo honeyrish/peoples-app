@@ -18,6 +18,14 @@ class MemoriesScreen extends StatefulWidget {
 }
 
 class _MemoriesScreenState extends State<MemoriesScreen> with RefreshOnDataChange {
+  final _debounce = Debouncer();
+
+  @override
+  void dispose() {
+    _debounce.dispose();
+    super.dispose();
+  }
+
   String _query = '';
   bool _importantOnly = false;
   late Future<List<Memory>> _future;
@@ -76,10 +84,11 @@ class _MemoriesScreenState extends State<MemoriesScreen> with RefreshOnDataChang
           child: SearchBar(
             hintText: scoped ? 'Search memories' : 'Search memories or names',
             leading: const Icon(Icons.search),
-            onChanged: (v) {
+            onChanged: (v) => _debounce(() {
+              if (!mounted) return;
               _query = v;
               reload();
-            },
+            }),
           ),
         ),
         Padding(
