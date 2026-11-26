@@ -87,6 +87,25 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
+  /// Coming back to the app re-registers reminders: Android or the phone
+  /// vendor may have dropped alarms while we were in the background, and the
+  /// user may have just changed the exact-alarm permission in system settings.
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onResume: () => NotificationService.instance.refreshAll(),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle; // start listening
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
   /// Tabs are built the first time they are opened (then kept alive), so
   /// launch only pays for the Home tab.
   final _visited = <int>{0};

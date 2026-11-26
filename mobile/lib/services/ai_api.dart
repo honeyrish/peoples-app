@@ -1,12 +1,28 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
 import '../data/repositories.dart';
 import '../models/person.dart';
 import 'assistant_context.dart';
+
+/// Why [url] can't be used as the AI backend, or null if it is fine.
+/// Release builds may only use https (Android blocks plain HTTP there, and
+/// notes are personal data); debug builds may also use http for local dev.
+String? backendUrlProblem(String url, {required bool release}) {
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null || uri.host.isEmpty || !(uri.scheme == 'http' || uri.scheme == 'https')) {
+    return 'Enter a valid http(s) URL.';
+  }
+  if (release && uri.scheme != 'https') {
+    return 'The app needs an https:// backend URL (notes are sent there). '
+        'See docs/DEPLOYMENT.md.';
+  }
+  return null;
+}
 
 class ApiException implements Exception {
   final String message;
@@ -128,6 +144,8 @@ class AiApi {
     final base = (await settings.get(SettingsRepository.backendUrl)) ??
         SettingsRepository.defaultBackendUrl;
     final token = await settings.get(SettingsRepository.appToken);
+    final problem = backendUrlProblem(base, release: kReleaseMode);
+    if (problem != null) throw ApiException('$problem Update it in Settings.');
     final uri = Uri.parse('${base.replaceAll(RegExp(r'/+$'), '')}$path');
 
     final http.Response res;

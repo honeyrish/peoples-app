@@ -1,7 +1,15 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter/services.dart' show Uint8List;
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../data/repositories.dart';
+import '../services/ai_api.dart' show backendUrlProblem;
 import '../services/availability.dart';
+import '../services/backup.dart';
 import '../services/follow_up.dart';
 import '../services/notifications.dart';
 import '../services/reminder_planner.dart';
@@ -23,10 +31,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const _repo = SettingsRepository();
   ReminderPrefs _prefs = SettingsRepository.prefs;
   bool? _permission;
+  bool? _exactAllowed;
+
+  // Permissions can change in Android settings while we are away.
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(onResume: _load);
 
   @override
   void initState() {
     super.initState();
+    _lifecycle;
     _load();
   }
 
@@ -36,26 +49,131 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _token.text = await _repo.get(SettingsRepository.appToken) ?? '';
     final prefs = await _repo.loadPrefs();
     final permission = await NotificationService.instance.permissionGranted();
+    final exactAllowed = await NotificationService.instance.canScheduleExact();
     if (mounted) {
       setState(() {
         _prefs = prefs;
         _permission = permission;
+        _exactAllowed = exactAllowed;
       });
     }
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _url.dispose();
     _token.dispose();
     super.dispose();
   }
 
+  Future<void> _toggleExact(bool on) async {
+    if (on && _exactAllowed == false) {
+      // Opens Android's "Alarms & reminders" page; _load() re-checks on return.
+      await NotificationService.instance.requestExactPermission();
+    }
+    await _repo.savePrefs(_prefs.copyWith(exactTiming: on));
+    setState(() => _prefs = _prefs.copyWith(exactTiming: on));
+    await NotificationService.instance.refreshAll(); // re-register in the new mode
+  }
+
+  Future<void> _export() async {
+    final ok = await confirm(
+      context,
+      'Export all data?',
+      'The backup file contains everything you saved about people (names, notes, '
+          'memories, promises, dates). It is not encrypted, so keep it somewhere private.',
+      action: 'Export',
+    );
+    if (!ok) return;
+    try {
+      final now = DateTime.now();
+      final json = await const BackupRepository().exportJson(now);
+      final saved = await FilePicker.saveFile(
+        fileName: 'peoples_app_backup_${now.toIso8601String().substring(0, 10)}.json',
+        bytes: Uint8List.fromList(utf8.encode(json)),
+        mimeType: 'application/json',
+        dialogTitle: 'Save backup',
+      );
+      if (mounted && saved != null) showSnack(context, 'Backup saved.');
+    } catch (e) {
+      if (mounted) showSnack(context, 'Could not save the backup: $e');
+    }
+  }
+
+  static String _n(int n, String one, String many) => '$n ${n == 1 ? one : many}';
+
+  Future<void> _import() async {
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+        dialogTitle: 'Choose a backup file',
+      );
+      if (files.isEmpty) return;
+      final backup = decodeBackup(utf8.decode(await files.first.readAsBytes()));
+      if (!mounted) return;
+      final when = backup.exportedAt == null ? '' : ' from ${formatDateTime(backup.exportedAt)}';
+      final ok = await confirm(
+        context,
+        'Restore backup$when?',
+        'It contains ${_n(backup.count('person'), 'person', 'people')}, '
+            '${_n(backup.count('memory'), 'memory', 'memories')}, '
+            '${_n(backup.count('commitment'), 'promise', 'promises')}, '
+            '${_n(backup.count('conversation'), 'conversation', 'conversations')} and '
+            '${_n(backup.count('important_date'), 'important date', 'important dates')}.\n\n'
+            'Everything currently in the app will be REPLACED. This cannot be undone '
+            '(export first if you want to keep it).',
+        action: 'Replace',
+      );
+      if (!ok) return;
+      await const BackupRepository().replaceAll(backup);
+      await NotificationService.instance.refreshAll();
+      await _load();
+      if (mounted) showSnack(context, 'Backup restored.');
+    } on BackupException catch (e) {
+      if (mounted) showSnack(context, e.message);
+    } catch (e) {
+      if (mounted) showSnack(context, 'Could not restore: $e');
+    }
+  }
+
+  Future<void> _showDeliveryHelp() => showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Reminders not arriving?'),
+          content: const SingleChildScrollView(
+            child: Text(
+              'Some phones (especially Xiaomi, Huawei, OnePlus, Oppo, Vivo and Samsung) '
+              'stop apps in the background to save battery, which can delay or drop reminders.\n\n'
+              '• Turn on "Exact reminder times" above.\n'
+              '• In Android settings, set this app\'s battery usage to "Unrestricted" '
+              '(Settings › Apps › People\'s App › Battery).\n'
+              '• Make sure the "Reminders" notification category is allowed.\n'
+              '• Avoid "Force stop" — it cancels all alarms until you open the app again.\n\n'
+              'Opening the app also re-registers all reminders.',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => launchUrl(Uri.parse('https://dontkillmyapp.com'),
+                  mode: LaunchMode.externalApplication),
+              child: const Text('Tips for my phone'),
+            ),
+            TextButton(
+              onPressed: () => NotificationService.instance.openNotificationSettings(),
+              child: const Text('Notification settings'),
+            ),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          ],
+        ),
+      );
+
   Future<void> _saveBackend() async {
     final url = _url.text.trim();
-    final uri = Uri.tryParse(url);
-    if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https') || uri.host.isEmpty) {
-      showSnack(context, 'Enter a valid http(s) URL.');
+    final problem = backendUrlProblem(url, release: kReleaseMode);
+    if (problem != null) {
+      showSnack(context, problem);
       return;
     }
     await _repo.set(SettingsRepository.backendUrl, url);
@@ -157,6 +275,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.timer_outlined),
+            title: const Text('Exact reminder times'),
+            subtitle: Text(_prefs.exactTiming && _exactAllowed == false
+                ? 'Not allowed by Android — tap to allow under "Alarms & reminders"'
+                : 'Remind at the exact minute instead of within a few minutes'),
+            value: _prefs.exactTiming && _exactAllowed != false,
+            onChanged: _prefs.enabled ? _toggleExact : null,
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.help_outline),
+            title: const Text('Reminders not arriving?'),
+            subtitle: const Text('Battery settings and phone-specific tips'),
+            onTap: _showDeliveryHelp,
+          ),
           const Divider(height: 32),
           Text('Availability', style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
@@ -257,18 +392,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: FilledButton(onPressed: _saveBackend, child: const Text('Save')),
           ),
           const Divider(height: 32),
+          Text('Backup', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text('Your data lives only on this phone. Uninstalling the app deletes it, '
+              'so keep a backup file somewhere safe.',
+              style: theme.textTheme.bodySmall),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.upload_file),
+            title: const Text('Export all data'),
+            subtitle: const Text('Save a backup file (e.g. to Drive or Downloads)'),
+            onTap: _export,
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.restore),
+            title: const Text('Restore from backup'),
+            subtitle: const Text('Replaces everything currently in the app'),
+            onTap: _import,
+          ),
+          const Divider(height: 32),
           const ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(Icons.lock_outline),
             title: Text('Privacy'),
             subtitle: Text('All data is stored on this device. Notes are sent to the backend '
-                'only when you tap "Analyze with AI".'),
+                'only when you use "Analyze with AI" or "Ask AI". Backup files are not '
+                'encrypted.'),
           ),
           const ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(Icons.construction),
             title: Text('Coming soon'),
-            subtitle: Text('App lock, export/backup.'),
+            subtitle: Text('App lock, voice notes.'),
           ),
         ],
       ),

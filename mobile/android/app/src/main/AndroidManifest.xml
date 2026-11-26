@@ -4,6 +4,10 @@
     <!-- Reminders: re-schedule after reboot. POST_NOTIFICATIONS comes from the plugin.
          We use inexact alarms, so no exact-alarm permission is requested. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Optional "Exact reminder times" (Settings). Granted by the user under
+         Settings > Apps > Alarms & reminders; the app falls back to inexact
+         delivery whenever it is not granted. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <application
         android:label="People's App"
         android:name="${applicationName}"

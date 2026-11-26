@@ -58,8 +58,29 @@ class NotificationService {
       debugPrint('Could not determine local time zone, using UTC: $e');
     }
     await _plugin.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings('ic_stat_notify'),
+      settings: InitializationSettings(
+        android: const AndroidInitializationSettings('ic_stat_notify'),
+        // iOS: don't prompt at startup (we ask once after the first frame,
+        // like Android); action buttons must be declared as categories.
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestSoundPermission: false,
+          requestBadgePermission: false,
+          notificationCategories: [
+            DarwinNotificationCategory(ReminderType.commitment, actions: [
+              DarwinNotificationAction.plain(NotificationActions.done, 'Mark done',
+                  options: {DarwinNotificationActionOption.foreground}),
+              DarwinNotificationAction.plain(NotificationActions.snooze, 'Snooze 1 day',
+                  options: {DarwinNotificationActionOption.foreground}),
+            ]),
+            DarwinNotificationCategory(ReminderType.followUp, actions: [
+              DarwinNotificationAction.plain(NotificationActions.contacted, 'Contacted',
+                  options: {DarwinNotificationActionOption.foreground}),
+              DarwinNotificationAction.plain(NotificationActions.snooze, 'Snooze 1 day',
+                  options: {DarwinNotificationActionOption.foreground}),
+            ]),
+          ],
+        ),
       ),
       onDidReceiveNotificationResponse: (r) => onResponse?.call(r.payload, r.actionId),
     );
@@ -89,17 +110,47 @@ class NotificationService {
     if (!await permissionGranted()) await requestPermission();
   }
 
-  /// Asks for the Android 13+ notification permission. Returns whether granted.
+  IOSFlutterLocalNotificationsPlugin? get _ios =>
+      _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
+
+  /// Asks for notification permission (Android 13+, iOS). Returns whether granted.
   Future<bool> requestPermission() async {
-    final android =
-        _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-    return await android?.requestNotificationsPermission() ?? true;
+    final ios = _ios;
+    if (ios != null) {
+      return await ios.requestPermissions(alert: true, sound: true, badge: true) ?? false;
+    }
+    return await _android?.requestNotificationsPermission() ?? true;
   }
 
   Future<bool> permissionGranted() async {
-    final android =
-        _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-    return await android?.areNotificationsEnabled() ?? true;
+    final ios = _ios;
+    if (ios != null) return (await ios.checkPermissions())?.isEnabled ?? false;
+    return await _android?.areNotificationsEnabled() ?? true;
+  }
+
+  AndroidFlutterLocalNotificationsPlugin? get _android =>
+      _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+
+  /// Whether exact alarms are allowed (always true before Android 12).
+  Future<bool> canScheduleExact() async => await _android?.canScheduleExactNotifications() ?? true;
+
+  /// Opens Android's "Alarms & reminders" page for this app.
+  Future<void> requestExactPermission() async => _android?.requestExactAlarmsPermission();
+
+  /// Opens this app's notification settings (channels, sound, lock screen).
+  Future<bool> openNotificationSettings() async =>
+      await _android?.openAppNotificationSettings() ?? false;
+
+  /// The delivery mode actually used: exact only when the user asked for it
+  /// and Android currently allows it (the permission can be revoked anytime).
+  Future<bool> exactActive() async =>
+      SettingsRepository.prefs.exactTiming && await canScheduleExact();
+
+  /// Re-registers every future reminder with Android (e.g. after returning to
+  /// the app, or when the delivery mode changed).
+  Future<void> refreshAll() {
+    _refreshOnNextSync = true;
+    return sync();
   }
 
   /// Shows a notification immediately (used by "Send test notification").
@@ -167,6 +218,11 @@ class NotificationService {
     }
 
     final diff = diffReminders(existing, planned);
+    final mode = (prefs.exactTiming && await canScheduleExact())
+        ? AndroidScheduleMode.exactAllowWhileIdle
+        // Inexact needs no special permission; Android may deliver a few
+        // minutes late.
+        : AndroidScheduleMode.inexactAllowWhileIdle;
 
     for (final e in diff.toCancel) {
       await _plugin.cancel(id: e.id);
@@ -181,10 +237,12 @@ class NotificationService {
       await _plugin.zonedSchedule(
         id: id,
         scheduledDate: tz.TZDateTime.from(at, tz.local),
-        notificationDetails: NotificationDetails(android: _details(r)),
-        // Inexact keeps us clear of the exact-alarm permission; Android may
-        // deliver a few minutes late, which is fine for these reminders.
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        notificationDetails: NotificationDetails(
+          android: _details(r),
+          // The category attaches the iOS action buttons declared in init().
+          iOS: DarwinNotificationDetails(categoryIdentifier: r.type),
+        ),
+        androidScheduleMode: mode,
         title: r.title,
         body: r.body,
         payload: r.payload,

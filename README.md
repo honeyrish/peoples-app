@@ -49,4 +49,7 @@ flutter run
 
 On the Android emulator the default backend URL `http://10.0.2.2:5000` reaches your PC. To use a real phone, change it in **Settings** to your PC's LAN IP.
 
-Plain HTTP is allowed in **debug builds only** (`android/app/src/debug/AndroidManifest.xml`). Release builds need an HTTPS backend.
+Plain HTTP is allowed in **debug builds only** (`android/app/src/debug/AndroidManifest.xml`). Release builds need an HTTPS backend; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+- **Backup:** Settings → Export all data / Restore from backup. Data lives only on the phone, so keep a backup.
+- **iOS:** the `ios/` project and notification setup are included, but building and testing them needs a Mac with Xcode (`flutter build ios`). They're untested.

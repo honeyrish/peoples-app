@@ -80,6 +80,19 @@ Original plan:
 - **Shared helper:** `services/claude.py` holds the common Claude call (structured output, refusal fallback, error mapping) for both `/api/extract` and `/api/ask`. A missing API key now returns a clear 503 instead of a 500.
 - **Privacy:** asking sends the relevant records to the backend for that one answer, and the UI says so. The backend stores nothing.
 
+### Ship-readiness (built)
+- **Reminders:**
+  - An opt-in "Exact reminder times" setting (Android "Alarms & reminders" permission), with automatic fallback to inexact delivery when it isn't granted or is revoked.
+  - Reminders are re-registered on every launch and resume, which recovers alarms after Force stop or vendor killing.
+  - A "Reminders not arriving?" help screen.
+- **Backup:** Settings → Export / Restore uses a versioned JSON file (`services/backup.dart`, unit-tested). Imports are validated and applied atomically. Reminders are rebuilt afterwards, and the app token is never exported.
+- **Release builds:**
+  - A kept monochrome notification icon.
+  - Upload-key signing via `key.properties`.
+  - The app refuses `http://` backend URLs.
+- **Backend:** `APP_ENV=production` (fail-fast checks, required token, rate limit, waitress, Docker). See `docs/DEPLOYMENT.md`.
+- **Devices:** tested on Android 16 (API 36) and Android 10 (API 29) emulators. The iOS project and notification setup (permissions, action categories) exist but are **untested** (they need macOS and Xcode).
+
 ### M6 — Phase 6: Advanced (remaining)
 - Natural-language search: app sends the query plus a compact, locally retrieved subset of records to `POST /api/ask`; answer must cite record ids, UI separates "From your records" vs "Suggestions".
 - Conversation summaries, voice-to-text, app lock (PIN/biometric via `local_auth`), export/backup.

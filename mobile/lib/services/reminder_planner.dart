@@ -14,11 +14,16 @@ class ReminderPrefs {
   final int dateLeadDays;
   final Availability availability;
 
+  /// Deliver at the exact minute (needs Android's "Alarms & reminders"
+  /// permission). Off: Android may batch delivery a few minutes late.
+  final bool exactTiming;
+
   const ReminderPrefs({
     this.enabled = true,
     this.reminderMinutes = 9 * 60,
     this.dateLeadDays = 1,
     this.availability = Availability.always,
+    this.exactTiming = false,
   });
 
   ReminderPrefs copyWith({
@@ -26,12 +31,14 @@ class ReminderPrefs {
     int? reminderMinutes,
     int? dateLeadDays,
     Availability? availability,
+    bool? exactTiming,
   }) =>
       ReminderPrefs(
         enabled: enabled ?? this.enabled,
         reminderMinutes: reminderMinutes ?? this.reminderMinutes,
         dateLeadDays: dateLeadDays ?? this.dateLeadDays,
         availability: availability ?? this.availability,
+        exactTiming: exactTiming ?? this.exactTiming,
       );
 }
 

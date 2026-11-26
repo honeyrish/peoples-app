@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../models/person.dart';
 import '../models/records.dart';
 import '../services/availability.dart';
+import '../services/backup.dart';
 import '../services/follow_up.dart';
 import '../services/reminder_planner.dart';
 import 'database.dart';
@@ -524,6 +525,7 @@ class SettingsRepository {
   static const _reminderMinutes = 'reminder_minutes';
   static const _dateLeadDays = 'date_lead_days';
   static const _availability = 'availability';
+  static const _exactTiming = 'exact_timing';
 
   /// Cached copy of the reminder preferences; loaded at startup by [loadPrefs].
   static ReminderPrefs prefs = const ReminderPrefs();
@@ -534,6 +536,7 @@ class SettingsRepository {
       reminderMinutes: int.tryParse(await get(_reminderMinutes) ?? '') ?? 9 * 60,
       dateLeadDays: int.tryParse(await get(_dateLeadDays) ?? '') ?? 1,
       availability: Availability.decode(await get(_availability)),
+      exactTiming: (await get(_exactTiming)) == 'true',
     );
     return prefs;
   }
@@ -543,6 +546,7 @@ class SettingsRepository {
     await set(_reminderMinutes, p.reminderMinutes.toString());
     await set(_dateLeadDays, p.dateLeadDays.toString());
     await set(_availability, p.availability.encode());
+    await set(_exactTiming, p.exactTiming.toString());
     prefs = p;
   }
 
@@ -554,5 +558,47 @@ class SettingsRepository {
   Future<void> set(String key, String? value) async {
     await (await _db).insert('app_setting', {'key': key, 'value': value},
         conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+}
+
+/// Export/import of all user data (see services/backup.dart for the format).
+class BackupRepository {
+  const BackupRepository();
+
+  Future<String> exportJson(DateTime now) async {
+    final db = await _db;
+    final tables = <String, List<Map<String, Object?>>>{};
+    for (final name in BackupFormat.tables.keys) {
+      tables[name] = await db.query(name);
+    }
+    return encodeBackup(tables, now);
+  }
+
+  /// Replaces ALL current data with [backup], atomically: on any error the
+  /// existing data is left untouched. Reminders are rebuilt afterwards.
+  Future<void> replaceAll(BackupData backup) async {
+    final db = await _db;
+    await db.transaction((txn) async {
+      // Children first, then parents (foreign keys are enforced).
+      await txn.delete('reminder');
+      for (final name in BackupFormat.tables.keys.toList().reversed) {
+        if (name == 'app_setting') {
+          // Keep secrets/device-only settings that are never in a backup.
+          final keep = BackupFormat.secretSettings.map((_) => '?').join(',');
+          await txn.delete('app_setting',
+              where: 'key NOT IN ($keep)', whereArgs: BackupFormat.secretSettings.toList());
+        } else {
+          await txn.delete(name);
+        }
+      }
+      for (final name in BackupFormat.tables.keys) {
+        for (final row in backup.tables[name]!) {
+          if (name == 'app_setting' && BackupFormat.secretSettings.contains(row['key'])) continue;
+          await txn.insert(name, row, conflictAlgorithm: ConflictAlgorithm.abort);
+        }
+      }
+    });
+    await const SettingsRepository().loadPrefs();
+    notifyDataChanged();
   }
 }
