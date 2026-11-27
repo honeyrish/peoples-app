@@ -9,6 +9,7 @@ import 'screens/person_profile_screen.dart';
 import 'screens/promises_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
+import 'services/ai_api.dart';
 import 'services/app_lock.dart';
 import 'services/notifications.dart';
 import 'widgets/lock_screen.dart';
@@ -105,6 +106,7 @@ class _HomeShellState extends State<HomeShell> {
     onResume: () {
       AppLock.instance.onResumed();
       NotificationService.instance.refreshAll();
+      AiApi().warmUp();
     },
   );
 

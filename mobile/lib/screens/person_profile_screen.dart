@@ -5,6 +5,7 @@ import '../data/repositories.dart';
 import '../models/person.dart';
 import '../models/records.dart';
 import '../widgets/common.dart';
+import '../widgets/follow_up_advice_sheet.dart';
 import '../widgets/quick_dialogs.dart';
 import 'add_conversation_screen.dart';
 import 'memories_screen.dart';
@@ -185,6 +186,11 @@ class _PersonProfileScreenState extends State<PersonProfileScreen> with RefreshO
                           child: const Text('Reschedule'),
                         ),
                       ],
+                      TextButton.icon(
+                        icon: const Icon(Icons.auto_awesome),
+                        label: const Text('Suggest with AI'),
+                        onPressed: () => showFollowUpAdvice(context, p),
+                      ),
                       FilledButton.tonalIcon(
                         icon: const Icon(Icons.check),
                         label: const Text('Mark contacted today'),

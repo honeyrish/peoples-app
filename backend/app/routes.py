@@ -3,7 +3,8 @@ import hmac
 from flask import Blueprint, current_app, jsonify, request
 from pydantic import ValidationError
 
-from app.schemas import AskRequest, ExtractRequest
+from app.schemas import AskRequest, ExtractRequest, SuggestRequest
+from app.services.advisor import ground_suggestion
 from app.services.assistant import ground_answer
 from app.config import TEXT_BODY_LIMIT
 from app.services.claude import AIServiceError
@@ -101,6 +102,27 @@ def ask():
         return _error(str(e), e.status)
 
     return jsonify(ground_answer(raw, req).model_dump(mode="json"))
+
+
+@api.post("/suggest-follow-up")
+def suggest_follow_up():
+    """When to reach out to one person next, why, and what to bring up."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return _error("Request body must be a JSON object.", 400)
+    try:
+        req = SuggestRequest.model_validate(body)
+    except ValidationError as e:
+        return _error("Invalid request.", 400, details=e.errors(include_url=False, include_context=False))
+    refs = [r.ref for r in req.records]
+    if len(refs) != len(set(refs)):
+        return _error("Record refs must be unique.", 400)
+
+    try:
+        raw = current_app.config["ADVISOR"].suggest(req)
+    except AIServiceError as e:
+        return _error(str(e), e.status)
+    return jsonify(ground_suggestion(raw, req).model_dump(mode="json"))
 
 
 @api.post("/transcribe")

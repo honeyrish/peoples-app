@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/services.dart' show Uint8List;
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/repositories.dart';
@@ -11,9 +13,11 @@ import '../services/ai_api.dart' show backendUrlProblem;
 import '../services/app_lock.dart';
 import '../services/availability.dart';
 import '../services/backup.dart';
+import '../services/backup_crypto.dart';
 import '../services/follow_up.dart';
 import '../services/notifications.dart';
 import '../services/reminder_planner.dart';
+import '../widgets/backup_dialogs.dart';
 import '../widgets/common.dart';
 
 const _weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -79,26 +83,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _export() async {
-    final ok = await confirm(
-      context,
-      'Export all data?',
-      'The backup file contains everything you saved about people (names, notes, '
-          'memories, promises, dates). It is not encrypted, so keep it somewhere private.',
-      action: 'Export',
-    );
-    if (!ok) return;
+    final choice = await showExportDialog(context);
+    if (choice == null || !mounted) return;
     try {
       final now = DateTime.now();
-      final json = await const BackupRepository().exportJson(now);
-      final saved = await FilePicker.saveFile(
-        fileName: 'peoples_app_backup_${now.toIso8601String().substring(0, 10)}.json',
-        bytes: Uint8List.fromList(utf8.encode(json)),
-        mimeType: 'application/json',
-        dialogTitle: 'Save backup',
-      );
-      if (mounted && saved != null) showSnack(context, 'Backup saved.');
+      final day = now.toIso8601String().substring(0, 10);
+      final encrypted = choice.password != null;
+      final text = await withProgress<String>(context, encrypted ? 'Encrypting backup…' : 'Preparing backup…',
+          () async {
+        final json = await const BackupRepository().exportJson(now);
+        return encrypted ? await BackupCrypto.encrypt(json, choice.password!) : json;
+      });
+      final name = 'peoples_app_backup_$day${encrypted ? '_encrypted' : ''}.json';
+      final bytes = Uint8List.fromList(utf8.encode(text));
+      if (choice.destination == BackupDestination.file) {
+        final saved = await FilePicker.saveFile(
+          fileName: name,
+          bytes: bytes,
+          mimeType: 'application/json',
+          dialogTitle: 'Save backup',
+        );
+        if (mounted && saved != null) showSnack(context, 'Backup saved.');
+      } else {
+        // Shared via the system sheet (Google Drive, email, ...). The copy
+        // lives in the app's private cache; old ones are cleared each time.
+        final dir = Directory('${Directory.systemTemp.path}/backup_share');
+        if (await dir.exists()) await dir.delete(recursive: true);
+        await dir.create();
+        final file = File('${dir.path}/$name');
+        await file.writeAsBytes(bytes);
+        await SharePlus.instance.share(ShareParams(
+          files: [XFile(file.path, mimeType: 'application/json')],
+          subject: "People's App backup $day",
+        ));
+      }
     } catch (e) {
-      if (mounted) showSnack(context, 'Could not save the backup: $e');
+      if (mounted) showSnack(context, 'Could not export the backup: $e');
     }
   }
 
@@ -130,7 +150,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
         dialogTitle: 'Choose a backup file',
       );
       if (files.isEmpty) return;
-      final backup = decodeBackup(utf8.decode(await files.first.readAsBytes()));
+      var text = utf8.decode(await files.first.readAsBytes());
+      if (BackupCrypto.isEncrypted(text)) {
+        String? error;
+        while (true) {
+          if (!mounted) return;
+          final password = await askBackupPassword(context, error: error);
+          if (password == null || !mounted) return;
+          try {
+            text = await withProgress(
+                context, 'Decrypting backup…', () => BackupCrypto.decrypt(text, password));
+            break;
+          } on BackupException catch (e) {
+            if (!e.message.startsWith('Wrong password')) rethrow;
+            error = e.message;
+          }
+        }
+      }
+      final backup = decodeBackup(text);
       if (!mounted) return;
       final when = backup.exportedAt == null ? '' : ' from ${formatDateTime(backup.exportedAt)}';
       final ok = await confirm(
@@ -399,10 +436,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           TextField(
             controller: _token,
             obscureText: true,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'App token (optional)',
-              helperText: 'Must match APP_CLIENT_TOKEN on the backend.',
-              border: OutlineInputBorder(),
+              helperText: SettingsRepository.defaultAppToken.isEmpty
+                  ? 'Must match APP_CLIENT_TOKEN on the backend.'
+                  : 'Leave empty to use the token built into this app.',
+              border: const OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: 12),
@@ -413,14 +452,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const Divider(height: 32),
           Text('Backup', style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
-          Text('Your data lives only on this phone. Uninstalling the app deletes it, '
-              'so keep a backup file somewhere safe.',
+          Text('Your data lives on this phone. Android also backs it up to your Google '
+              'account automatically (encrypted with your screen lock) when backup is on in '
+              'Android settings, and restores it when you reinstall or set up a new phone.',
               style: theme.textTheme.bodySmall),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.upload_file),
             title: const Text('Export all data'),
-            subtitle: const Text('Save a backup file (e.g. to Drive or Downloads)'),
+            subtitle: const Text('Password-protected file, saved or shared to Google Drive'),
             onTap: _export,
           ),
           ListTile(
@@ -472,14 +512,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             leading: Icon(Icons.lock_outline),
             title: Text('Privacy'),
             subtitle: Text('All data is stored on this device. Notes are sent to the backend '
-                'only when you use "Analyze with AI" or "Ask AI". Backup files are not '
-                'encrypted.'),
-          ),
-          const ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.construction),
-            title: Text('Coming soon'),
-            subtitle: Text('Encrypted backups, cloud backup.'),
+                'only when you use an AI feature (Analyze with AI, Ask AI, Suggest with AI, '
+                'voice notes); the backend stores nothing.'),
           ),
         ],
       ),

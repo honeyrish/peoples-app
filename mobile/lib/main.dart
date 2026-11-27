@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app.dart';
 import 'data/database.dart';
 import 'data/repositories.dart';
+import 'services/ai_api.dart';
 import 'services/app_lock.dart';
 import 'services/notifications.dart';
 
@@ -17,6 +18,7 @@ Future<void> main() async {
   await AppLock.instance.init(); // locks at startup when enabled
 
   runApp(const PeoplesApp());
+  AiApi().warmUp(); // a hosted backend may be asleep; wake it in the background
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     await notifications.handleLaunchNotification();
     await notifications.requestPermissionOnce();

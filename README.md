@@ -29,6 +29,8 @@ copy .env.example .env        # pick AI_PROVIDER and set its key (see below)
   "person_name": "Rahul", "known_people": [{"id": 1, "name": "Rahul Sharma"}] }
 ```
 
+`POST /api/suggest-follow-up`: suggests when to contact one person next, why, and what to bring up. Every talking point cites the records it came from.
+
 `POST /api/ask`: answers a question using only the records sent. Every fact cites its refs.
 ```json
 { "question": "Who is learning Kotlin?", "today": "2026-11-26",
@@ -49,9 +51,13 @@ flutter run
 
 On the Android emulator the default backend URL `http://10.0.2.2:5000` reaches your PC. To use a real phone, change it in **Settings** to your PC's LAN IP.
 
-Plain HTTP is allowed in **debug builds only** (`android/app/src/debug/AndroidManifest.xml`). Release builds need an HTTPS backend; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Plain HTTP is allowed in **debug builds only** (`android/app/src/debug/AndroidManifest.xml`). Release builds need an HTTPS backend. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) covers free hosting on Render and building the installable APK.
 
-- **Backup:** Settings → Export all data / Restore from backup. Data lives only on the phone, so keep a backup.
+- **Backup:**
+  - Settings → Export all data saves a backup file, or shares it to Google Drive, Gmail and so on. Protect it with a password: the app encrypts the file with AES-256-GCM, using a key derived from your password. Without the password nobody can open it, not even you, so don't lose it.
+  - Settings → Restore from backup opens both encrypted and plain backups.
+  - Android also backs up the app's database to your Google account automatically, encrypted with your screen lock. It's restored when you reinstall the app or set up a new phone.
+- **AI follow-up suggestions:** on a person's profile, tap "Suggest with AI". It proposes when to get in touch, explains why, lists things to bring up (each from your own records) and drafts a message. "Use this date" sets the next follow-up, fitted to your availability.
 - **App lock:** Settings → App lock. Unlock with fingerprint, face or the phone's screen lock. It needs a screen lock set up on the phone.
 - **Voice notes:** on the note screen, tap "Record a voice note". The recording is transcribed by the backend (Groq Whisper, needs `GROQ_API_KEY`) into the note box for you to review, then deleted.
 - **iOS:** the `ios/` project and notification setup are included, but building and testing them needs a Mac with Xcode (`flutter build ios`). They're untested.

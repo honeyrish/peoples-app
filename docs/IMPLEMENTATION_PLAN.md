@@ -106,9 +106,25 @@ Original plan:
   - The text is appended to the note for review, and the recording is deleted.
   - Whisper hallucinates on silence ("Thank you.", "Outro Music", or echoing the hint). The app skips uploads whose measured level is clearly silent, and the backend drops transcripts that are only a known hallucination or a piece of the hint.
 
-### M6 — Phase 6: Advanced (remaining)
-- Natural-language search: app sends the query plus a compact, locally retrieved subset of records to `POST /api/ask`; answer must cite record ids, UI separates "From your records" vs "Suggestions".
-- Conversation summaries, voice-to-text, app lock (PIN/biometric via `local_auth`), export/backup.
+### Phase 6: Follow-up suggestions, encrypted and cloud backup (built)
+- **AI follow-up suggestions** (`POST /api/suggest-follow-up`, `services/advisor.py`, `services/follow_up_advice.dart`, `widgets/follow_up_advice_sheet.dart`):
+  - The app sends the person's schedule (frequency, last contact, availability) and their open promises, upcoming dates, recent conversations and memories, each with a ref.
+  - The model returns a date, a reason, talking points and a draft message. The prompt lists the next four weeks with weekday names, so the model doesn't miscalculate weekdays.
+  - The backend keeps only talking points that cite real refs. It moves past dates to today and drops dates more than 180 days ahead.
+  - The app moves the date to the person's preferred time inside the availability window. Nothing changes until the user taps "Use this date".
+- **Encrypted backups** (`services/backup_crypto.dart`):
+  - AES-256-GCM, with the key derived by PBKDF2-HMAC-SHA256 (600,000 iterations, random salt). On Android the derivation uses the platform's own implementation on a worker thread (MainActivity `peoples_app/crypto`); elsewhere it runs in pure Dart in an isolate.
+  - A wrong password or a changed file is detected. Headers that would weaken the key derivation are refused.
+- **Cloud backup:**
+  - Export can share the file through the system share sheet (Google Drive, Gmail, ...).
+  - Android Auto Backup is set up to include only the database (`res/xml/backup_rules.xml`, `data_extraction_rules.xml`). The cache, shared copies and voice recordings are never included.
+  - Verified on the emulator: back up, wipe the app's data, restore. The data came back and reminders were re-registered.
+  - The notification-permission prompt is tracked per install (a marker in the cache folder), so a restored phone still asks.
+- **Hosting:** `render.yaml` sets up the backend on Render's free plan. The app wakes a sleeping backend on launch and resume. `--dart-define=BACKEND_URL / APP_TOKEN` set build-time defaults.
+
+### Not built
+- Direct Google Drive sign-in from the app. It would need a Google Cloud OAuth project; sharing the file and Android Auto Backup cover cloud backup without one.
+- iOS builds and testing (need macOS and Xcode).
 
 ## Key design decisions
 - **Local-first.** SQLite on device is the source of truth; the backend is stateless and stores nothing.

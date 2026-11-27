@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import create_app  # noqa: E402
 from app.config import Config  # noqa: E402
+from app.services.advisor import FakeAdvisor  # noqa: E402
 from app.services.assistant import FakeAssistant  # noqa: E402
 from app.services.extractor import FakeExtractor  # noqa: E402
 
@@ -30,15 +31,19 @@ RAHUL_RAW = {
 
 @pytest.fixture
 def make_client():
-    def _make(result=RAHUL_RAW, token="", answer=None):
+    def _make(result=RAHUL_RAW, token="", answer=None, suggestion=None):
         fake = FakeExtractor(result)
         assistant = FakeAssistant(answer if answer is not None else
                                   {"answer": "", "facts": [], "suggestions": []})
         app = create_app(Config(app_client_token=token, max_note_chars=200),
-                         extractor=fake, assistant=assistant)
+                         extractor=fake, assistant=assistant,
+                         advisor=FakeAdvisor(suggestion if suggestion is not None else {
+                             "suggested_date": None, "reason": "", "talking_points": [],
+                             "message": None}))
         app.testing = True
         client = app.test_client()
         client.assistant = assistant  # for assertions
+        client.advisor = app.config["ADVISOR"]
         return client, fake
 
     return _make

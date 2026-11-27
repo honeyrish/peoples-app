@@ -1,0 +1,25 @@
+# Render Blueprint for the People's App backend (free plan).
+# Render: New > Blueprint > pick this repository. It asks for GROQ_API_KEY and
+# generates APP_CLIENT_TOKEN; copy that token into the app's Settings.
+# Free services sleep after ~15 idle minutes; the first request then takes
+# up to about a minute while it wakes up (the app pings it on launch).
+services:
+  - type: web
+    name: peoples-app-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: AI_PROVIDER
+        value: groq
+      - key: GROQ_API_KEY
+        sync: false            # you paste your key in the Render dashboard
+      - key: APP_CLIENT_TOKEN
+        generateValue: true    # random 256-bit secret, shown in the dashboard
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "30"

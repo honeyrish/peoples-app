@@ -222,3 +222,69 @@ class ExtractionResult(BaseModel):
     follow_up_suggestion: Optional[str]
     warnings: list[str] = Field(default_factory=list)
     requires_user_confirmation: Literal[True] = True
+
+
+# ---- Personalised follow-up suggestion --------------------------------------------
+
+class FollowUpPerson(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    category: Optional[str] = Field(default=None, max_length=50)
+    contact_frequency_days: Optional[int] = Field(default=None, ge=1, le=3650)
+    last_contacted: Optional[date] = None
+    next_follow_up: Optional[date] = None
+    # Human-readable availability, e.g. "Mon, Wed, Fri 18:00-21:00".
+    availability: Optional[str] = Field(default=None, max_length=200)
+
+
+class SuggestRequest(BaseModel):
+    today: date
+    person: FollowUpPerson
+    # Same record shape as /api/ask, all about this person.
+    records: list[AskRecord] = Field(default_factory=list, max_length=200)
+
+
+class RawTalkingPoint(BaseModel):
+    text: str
+    refs: list[str]
+
+
+class RawSuggestion(BaseModel):
+    suggested_date: Optional[str]
+    reason: str
+    talking_points: list[RawTalkingPoint]
+    message: Optional[str]
+
+
+SUGGESTION_JSON_SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "suggested_date": _nullable_string(),
+        "reason": {"type": "string"},
+        "talking_points": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "refs": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["text", "refs"],
+                "additionalProperties": False,
+            },
+        },
+        "message": _nullable_string(),
+    },
+    "required": ["suggested_date", "reason", "talking_points", "message"],
+    "additionalProperties": False,
+}
+
+
+class FollowUpSuggestion(BaseModel):
+    # None when the model gave no usable date; the app keeps its own schedule.
+    suggested_date: Optional[date]
+    reason: str
+    # Things to bring up, each backed by the user's records.
+    talking_points: list[Fact]
+    # Optional draft opener the user can copy; AI-written, not a fact.
+    message: Optional[str]
+    warnings: list[str] = Field(default_factory=list)

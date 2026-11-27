@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -106,8 +107,18 @@ class NotificationService {
   Future<void> requestPermissionOnce() async {
     const settings = SettingsRepository();
     const key = 'notification_permission_asked';
-    if (!SettingsRepository.prefs.enabled || await settings.get(key) == 'true') return;
+    // The flag lives in the database, which Android's own backup copies to a
+    // new phone; the marker in the (never backed-up) cache folder tells us
+    // whether *this* install already asked.
+    final marker = File('${Directory.systemTemp.path}/notification_permission_asked');
+    if (!SettingsRepository.prefs.enabled) return;
+    if (await settings.get(key) == 'true' && await marker.exists()) return;
     await settings.set(key, 'true');
+    try {
+      await marker.writeAsString('1');
+    } on FileSystemException {
+      // Asking again next launch is harmless.
+    }
     if (!await permissionGranted()) await requestPermission();
   }
 

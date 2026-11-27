@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 6-11: Auto Backup to the user's Google account. Only the app's
+     SQLite database (all people, notes and settings) is backed up; caches,
+     share copies and voice recordings never are. -->
+<full-backup-content>
+    <include domain="database" path="." />
+</full-backup-content>

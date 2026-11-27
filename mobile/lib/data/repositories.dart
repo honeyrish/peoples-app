@@ -520,7 +520,17 @@ class SettingsRepository {
 
   static const backendUrl = 'backend_url';
   static const appToken = 'app_token';
-  static const defaultBackendUrl = 'http://10.0.2.2:5000';
+  /// Build-time defaults, e.g. `flutter build apk --dart-define=BACKEND_URL=https://...`.
+  /// Settings can override both.
+  static const defaultBackendUrl =
+      String.fromEnvironment('BACKEND_URL', defaultValue: 'http://10.0.2.2:5000');
+  static const defaultAppToken = String.fromEnvironment('APP_TOKEN');
+
+  /// The token the app sends: the one saved in Settings, else the build default.
+  Future<String> effectiveAppToken() async {
+    final saved = (await get(appToken))?.trim() ?? '';
+    return saved.isNotEmpty ? saved : defaultAppToken;
+  }
   static const _notificationsEnabled = 'notifications_enabled';
   static const _reminderMinutes = 'reminder_minutes';
   static const _dateLeadDays = 'date_lead_days';

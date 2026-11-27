@@ -140,6 +140,26 @@ class AiApi {
     return AskAnswer.fromJson(body);
   }
 
+  /// Suggests when to contact one person next and what to bring up. Build
+  /// [payload] with `buildFollowUpRequest`.
+  Future<FollowUpAdvice> suggestFollowUp(Map<String, Object?> payload) async =>
+      FollowUpAdvice.fromJson(await _post('/api/suggest-follow-up', payload));
+
+  /// Wakes a sleeping backend (free hosting plans spin down when idle) so the
+  /// first AI request doesn't have to wait. Never throws.
+  Future<void> warmUp() async {
+    try {
+      final base = (await settings.get(SettingsRepository.backendUrl)) ??
+          SettingsRepository.defaultBackendUrl;
+      if (backendUrlProblem(base, release: kReleaseMode) != null) return;
+      await _client
+          .get(Uri.parse('${base.replaceAll(RegExp(r'/+$'), '')}/api/health'))
+          .timeout(const Duration(seconds: 90));
+    } catch (_) {
+      // Offline or asleep: the real request will report it.
+    }
+  }
+
   /// Transcribes a voice-note recording. [hint] (e.g. contact names) helps
   /// the speech model spell names the way the user does.
   Future<String> transcribe({
@@ -175,14 +195,14 @@ class AiApi {
   ) async {
     final base = (await settings.get(SettingsRepository.backendUrl)) ??
         SettingsRepository.defaultBackendUrl;
-    final token = await settings.get(SettingsRepository.appToken);
+    final token = await settings.effectiveAppToken();
     final problem = backendUrlProblem(base, release: kReleaseMode);
     if (problem != null) throw ApiException('$problem Update it in Settings.');
     final uri = Uri.parse('${base.replaceAll(RegExp(r'/+$'), '')}$path');
 
     final http.Response res;
     try {
-      res = await send(uri, {if (token != null && token.isNotEmpty) 'X-App-Token': token})
+      res = await send(uri, {if (token.isNotEmpty) 'X-App-Token': token})
           .timeout(timeout);
     } on TimeoutException {
       throw ApiException('The AI service took too long to respond.');
@@ -232,6 +252,35 @@ class AskAnswer {
         ],
         suggestions: [for (final s in (j['suggestions'] as List? ?? const [])) s as String],
         grounded: j['grounded'] == true,
+        warnings: [for (final w in (j['warnings'] as List? ?? const [])) w as String],
+      );
+}
+
+/// AI follow-up suggestion. [talkingPoints] cite the records they came from;
+/// [message] is an AI-written draft, not a fact.
+class FollowUpAdvice {
+  final DateTime? suggestedDate;
+  final String reason;
+  final List<AskFact> talkingPoints;
+  final String? message;
+  final List<String> warnings;
+
+  const FollowUpAdvice({
+    required this.suggestedDate,
+    required this.reason,
+    required this.talkingPoints,
+    required this.message,
+    required this.warnings,
+  });
+
+  factory FollowUpAdvice.fromJson(Map<String, dynamic> j) => FollowUpAdvice(
+        suggestedDate: parseDate(j['suggested_date']),
+        reason: (j['reason'] as String?) ?? '',
+        talkingPoints: [
+          for (final f in (j['talking_points'] as List? ?? const []))
+            AskFact(f['text'] as String, [for (final r in (f['refs'] as List)) r as String]),
+        ],
+        message: j['message'] as String?,
         warnings: [for (final w in (j['warnings'] as List? ?? const [])) w as String],
       );
 }

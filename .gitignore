@@ -21,3 +21,6 @@ mobile/.flutter-plugins-dependencies
 .vscode/
 Thumbs.db
 .DS_Store
+
+# Built APKs
+dist/

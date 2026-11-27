@@ -7,6 +7,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.config import Config
 from app.ratelimit import RateLimiter
+from app.services.advisor import Advisor
 from app.services.assistant import Assistant
 from app.services.extractor import Extractor
 from app.services.transcriber import GroqTranscriber, Transcriber
@@ -17,6 +18,7 @@ def create_app(
     extractor: Optional[Extractor] = None,
     assistant: Optional[Assistant] = None,
     transcriber: Optional[Transcriber] = None,
+    advisor: Optional[Advisor] = None,
 ) -> Flask:
     if config is None:
         # Only read .env when configuring from the environment; an explicit
@@ -47,7 +49,8 @@ def create_app(
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
         return response
 
-    if extractor is None or assistant is None:
+    if extractor is None or assistant is None or advisor is None:
+        from app.services.advisor import LLMAdvisor
         from app.services.assistant import LLMAssistant
         from app.services.extractor import LLMExtractor
         from app.services.llm import make_llm
@@ -55,11 +58,13 @@ def create_app(
         llm = make_llm(config)
         extractor = extractor or LLMExtractor(llm)
         assistant = assistant or LLMAssistant(llm)
+        advisor = advisor or LLMAdvisor(llm)
     logging.getLogger(__name__).info(
         "AI provider: %s (%s)", config.ai_provider,
         config.groq_model if config.ai_provider == "groq" else config.ai_model)
     app.config["EXTRACTOR"] = extractor
     app.config["ASSISTANT"] = assistant
+    app.config["ADVISOR"] = advisor
     app.config["TRANSCRIBER"] = transcriber or GroqTranscriber(config.stt_model)
 
     from app.routes import api
