@@ -63,7 +63,7 @@ List<TimelineEntry> buildTimeline({
     entries.add(TimelineEntry(
       c.conversationDate,
       TimelineKind.conversation,
-      c.summary ?? c.rawNote,
+      c.title ?? c.summary ?? c.rawNote,
       c,
       detail: extras.isEmpty ? null : 'Saved ${extras.join(' and ')}',
     ));

@@ -5,6 +5,7 @@ dates are real ISO dates grounded in a phrase from the note, nothing is empty or
 duplicated, and lengths are bounded.
 """
 
+import re
 from datetime import date, timedelta
 from typing import Optional
 
@@ -31,6 +32,36 @@ def _clean(text: Optional[str]) -> Optional[str]:
     return text[:MAX_TEXT] if text else None
 
 
+_WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+
+def resolve_relative(phrase: Optional[str], reference: date) -> Optional[date]:
+    """Deterministic dates for common phrases, so they never depend on the model's
+    arithmetic: "today", "tomorrow", "day after tomorrow", "<weekday>",
+    "this/on/by <weekday>" (the first such day after the reference date) and
+    "next <weekday>" (that day in the following Monday-Sunday week). Anything
+    else returns None and the model's date is kept."""
+    if not phrase:
+        return None
+    p = " ".join(phrase.lower().split()).strip(" .,!")
+    p = re.sub(r"^(?:by|on|before|until|till) ", "", p)
+    if p.startswith("today") or p.startswith("tonight"):
+        return reference
+    if p.startswith("day after tomorrow"):
+        return reference + timedelta(days=2)
+    if p.startswith("tomorrow"):
+        return reference + timedelta(days=1)
+    m = re.match(r"^(?P<mod>this (?:coming )?|coming |next )?(?P<day>" + "|".join(_WEEKDAYS) + r")\b", p)
+    if not m:
+        return None
+    target = _WEEKDAYS.index(m.group("day"))
+    if (m.group("mod") or "").startswith("next"):
+        next_monday = reference + timedelta(days=7 - reference.weekday())
+        return next_monday + timedelta(days=target)
+    ahead = (target - reference.weekday()) % 7 or 7
+    return reference + timedelta(days=ahead)
+
+
 def _parse_date(
     value: Optional[str],
     source_text: Optional[str],
@@ -43,6 +74,9 @@ def _parse_date(
     if not _clean(source_text):
         warnings.append(f"Dropped date for '{label}': no supporting phrase in the note.")
         return None
+    exact = resolve_relative(source_text, reference)
+    if exact is not None:
+        return exact
     try:
         parsed = date.fromisoformat(value.strip())
     except ValueError:

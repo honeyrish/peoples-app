@@ -38,6 +38,18 @@ class _AssistantPanelState extends State<AssistantPanel> {
   final _turns = <_Turn>[]; // newest first, this session only
   bool _busy = false;
   String? _error;
+  List<String> _history = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    final h = await const SettingsRepository().askHistory();
+    if (mounted) setState(() => _history = h);
+  }
 
   @override
   void dispose() {
@@ -70,6 +82,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
         return;
       }
       final answer = await AiApi().ask(question: q, today: now, records: records);
+      await const SettingsRepository().addAskHistory(q);
+      _loadHistory();
       setState(() => _turns.insert(0, _Turn(q, answer, {for (final r in records) r.ref: r})));
     } on ApiException catch (e) {
       setState(() => _error = e.message);
@@ -129,6 +143,28 @@ class _AssistantPanelState extends State<AssistantPanel> {
           for (final e in _examples)
             ActionChip(label: Text(e), onPressed: _busy ? null : () => _ask(e)),
         ]),
+        if (_history.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Row(children: [
+            Text('Recent questions', style: theme.textTheme.labelLarge),
+            const Spacer(),
+            TextButton(
+              onPressed: () async {
+                await const SettingsRepository().clearAskHistory();
+                _loadHistory();
+              },
+              child: const Text('Clear'),
+            ),
+          ]),
+          for (final h in _history.take(5))
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.history, size: 20),
+              title: Text(h, maxLines: 1, overflow: TextOverflow.ellipsis),
+              onTap: _busy ? null : () => _ask(h),
+            ),
+        ],
         const SizedBox(height: 4),
         Text(
           'Asking sends the relevant records (names, memories, promises, notes, dates) '

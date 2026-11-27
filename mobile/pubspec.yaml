@@ -1,7 +1,7 @@
 name: peoples_app
 description: People's App — AI-assisted personal relationship manager.
 publish_to: "none"
-version: 0.1.0+1
+version: 1.0.0+2
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -23,6 +23,8 @@ dependencies:
   record: ^7.2.0
   cryptography: ^2.9.0
   share_plus: ^13.3.1
+  image_picker: ^1.2.4
+  path_provider: ^2.1.6
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -270,12 +270,13 @@ class _PersonProfileScreenState extends State<PersonProfileScreen> with RefreshO
           for (final c in d.conversations)
             ListTile(
               leading: const Icon(Icons.forum_outlined),
-              title: Text(c.summary ?? c.rawNote, maxLines: 2, overflow: TextOverflow.ellipsis),
-              subtitle: Text(formatDate(c.conversationDate)),
+              title: Text(c.title ?? c.summary ?? c.rawNote,
+                  maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text(formatDateTime(c.conversationDate)),
               onTap: () => showDialog<void>(
                 context: context,
                 builder: (ctx) => AlertDialog(
-                  title: Text(formatDate(c.conversationDate)),
+                  title: Text(c.title ?? formatDateTime(c.conversationDate)),
                   content: SingleChildScrollView(child: Text(c.rawNote)),
                   actions: [
                     TextButton(
@@ -308,12 +309,18 @@ class _PersonProfileScreenState extends State<PersonProfileScreen> with RefreshO
   Future<void> _editConversation(Conversation c) async {
     final note = TextEditingController(text: c.rawNote);
     final summary = TextEditingController(text: c.summary);
+    final title = TextEditingController(text: c.title);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Edit conversation'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+              controller: title,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Title (optional)'),
+            ),
             TextField(
               controller: summary,
               decoration: const InputDecoration(labelText: 'Summary (optional)'),
@@ -340,9 +347,11 @@ class _PersonProfileScreenState extends State<PersonProfileScreen> with RefreshO
     );
     if (ok == true) {
       final s = summary.text.trim();
-      await const ConversationRepository()
-          .updateNote(c, note: note.text.trim(), summary: s.isEmpty ? null : s);
+      final t = title.text.trim();
+      await const ConversationRepository().updateNote(c,
+          note: note.text.trim(), summary: s.isEmpty ? null : s, title: t.isEmpty ? null : t);
     }
+    title.dispose();
     note.dispose();
     summary.dispose();
   }

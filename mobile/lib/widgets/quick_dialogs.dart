@@ -47,6 +47,18 @@ Future<DateTime?> pickDate(BuildContext context, {DateTime? initial}) {
   );
 }
 
+/// A date, then a time of day. Null if either is cancelled.
+Future<DateTime?> pickDateTime(BuildContext context, {DateTime? initial}) async {
+  final d = await pickDate(context, initial: initial);
+  if (d == null || !context.mounted) return null;
+  final t = await showTimePicker(
+    context: context,
+    initialTime: initial == null ? const TimeOfDay(hour: 9, minute: 0) : TimeOfDay.fromDateTime(initial),
+  );
+  if (t == null) return null;
+  return DateTime(d.year, d.month, d.day, t.hour, t.minute);
+}
+
 /// Opens the full promise form. [person] preselects who it is for.
 Future<void> showAddCommitmentDialog(BuildContext context, Person? person) =>
     Navigator.push<bool>(
@@ -141,6 +153,7 @@ Future<void> showImportantDateDialog(BuildContext context, int personId,
   DateTime? date = existing?.date;
   String type = existing?.eventType ?? 'birthday';
   bool recurring = existing?.recurring ?? true;
+  int? remindDays = existing?.remindDaysBefore; // null = Settings default
 
   final action = await showDialog<String>(
     context: context,
@@ -183,6 +196,19 @@ Future<void> showImportantDateDialog(BuildContext context, int personId,
               value: recurring,
               onChanged: (v) => setState(() => recurring = v),
             ),
+            DropdownButtonFormField<int?>(
+              initialValue: remindDays,
+              decoration: const InputDecoration(labelText: 'Reminder'),
+              items: const [
+                DropdownMenuItem(value: null, child: Text('Default (from Settings)')),
+                DropdownMenuItem(value: 0, child: Text('Only on the day')),
+                DropdownMenuItem(value: 1, child: Text('Also 1 day before')),
+                DropdownMenuItem(value: 3, child: Text('Also 3 days before')),
+                DropdownMenuItem(value: 7, child: Text('Also 1 week before')),
+                DropdownMenuItem(value: 14, child: Text('Also 2 weeks before')),
+              ],
+              onChanged: (v) => setState(() => remindDays = v),
+            ),
             TextField(
               controller: notes,
               maxLines: 2,
@@ -224,6 +250,7 @@ Future<void> showImportantDateDialog(BuildContext context, int personId,
       eventType: type,
       notes: n.isEmpty ? null : n,
       recurring: recurring,
+      remindDaysBefore: remindDays,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     );

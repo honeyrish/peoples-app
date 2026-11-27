@@ -19,7 +19,7 @@ class BackupFormat {
     ],
     'conversation': [
       'id', 'person_id', 'conversation_date', 'raw_note', 'summary', 'source', 'created_at',
-      'updated_at',
+      'updated_at', 'title',
     ],
     'memory': [
       'id', 'person_id', 'conversation_id', 'content', 'memory_category', 'importance', 'source',
@@ -27,11 +27,11 @@ class BackupFormat {
     ],
     'commitment': [
       'id', 'person_id', 'conversation_id', 'description', 'due_date', 'status', 'priority',
-      'source', 'completed_at', 'created_at', 'updated_at', 'notes',
+      'source', 'completed_at', 'created_at', 'updated_at', 'notes', 'remind_at',
     ],
     'important_date': [
       'id', 'person_id', 'title', 'date', 'event_type', 'notes', 'recurring', 'created_at',
-      'updated_at',
+      'updated_at', 'remind_days_before',
     ],
     'follow_up_event': ['id', 'person_id', 'occurred_at', 'kind', 'note', 'created_at'],
     'app_setting': ['key', 'value'],

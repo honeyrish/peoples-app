@@ -167,8 +167,9 @@ class AiApi {
     required String filename,
     String? language,
     String? hint,
+    Duration timeout = const Duration(seconds: 120),
   }) async {
-    final body = await _send('/api/transcribe', const Duration(seconds: 120), (uri, headers) {
+    final body = await _send('/api/transcribe', timeout, (uri, headers) {
       final req = http.MultipartRequest('POST', uri)
         ..headers.addAll(headers)
         ..files.add(http.MultipartFile.fromBytes('audio', audio, filename: filename));

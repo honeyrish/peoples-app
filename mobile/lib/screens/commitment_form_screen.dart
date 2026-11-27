@@ -27,6 +27,7 @@ class _CommitmentFormScreenState extends State<CommitmentFormScreen> {
   late String? _personName = widget.commitment?.personName ?? widget.person?.name;
   late DateTime? _dueDate = widget.commitment?.dueDate;
   late bool _hasTime = _dueDate != null && (_dueDate!.hour != 0 || _dueDate!.minute != 0);
+  late DateTime? _remindAt = widget.commitment?.remindAt;
   late String? _priority = widget.commitment?.priority;
   late String _status = widget.commitment?.status ?? CommitmentStatus.pending;
   bool _saving = false;
@@ -93,6 +94,7 @@ class _CommitmentFormScreenState extends State<CommitmentFormScreen> {
       status: _status,
       priority: _priority,
       notes: notes.isEmpty ? null : notes,
+      remindAt: _remindAt,
       source: old?.source ?? RecordSource.manual,
       completedAt: _status == CommitmentStatus.completed ? (old?.completedAt ?? now) : null,
       createdAt: old?.createdAt ?? now,
@@ -177,7 +179,33 @@ class _CommitmentFormScreenState extends State<CommitmentFormScreen> {
                   }),
                 ),
             ]),
-            const SizedBox(height: 16),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.notifications_active_outlined),
+              title: const Text('Remind me'),
+              subtitle: Text(_remindAt != null
+                  ? formatDateTime(_remindAt)
+                  : _dueDate == null
+                      ? 'No reminder (set a due date or a reminder time)'
+                      : 'At the due time'),
+              trailing: _remindAt == null
+                  ? null
+                  : IconButton(
+                      tooltip: 'Remove reminder time',
+                      icon: const Icon(Icons.clear),
+                      onPressed: () => setState(() => _remindAt = null),
+                    ),
+              onTap: () async {
+                final at = await pickDateTime(context, initial: _remindAt ?? _dueDate);
+                if (at == null) return;
+                if (!at.isAfter(DateTime.now())) {
+                  if (context.mounted) showSnack(context, 'Choose a time in the future.');
+                  return;
+                }
+                setState(() => _remindAt = at);
+              },
+            ),
+            const SizedBox(height: 8),
             const Text('Priority'),
             const SizedBox(height: 4),
             Wrap(spacing: 8, children: [

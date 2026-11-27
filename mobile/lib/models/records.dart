@@ -11,6 +11,7 @@ class Conversation {
   final int personId;
   final DateTime conversationDate;
   final String rawNote;
+  final String? title;
   final String? summary;
   final String source;
   final DateTime createdAt;
@@ -21,6 +22,7 @@ class Conversation {
     required this.personId,
     required this.conversationDate,
     required this.rawNote,
+    this.title,
     this.summary,
     this.source = RecordSource.manual,
     required this.createdAt,
@@ -32,6 +34,7 @@ class Conversation {
         'person_id': personId,
         'conversation_date': conversationDate.toIso8601String(),
         'raw_note': rawNote,
+        'title': title,
         'summary': summary,
         'source': source,
         'created_at': createdAt.toIso8601String(),
@@ -43,6 +46,7 @@ class Conversation {
         personId: m['person_id'] as int,
         conversationDate: DateTime.parse(m['conversation_date'] as String),
         rawNote: m['raw_note'] as String,
+        title: m['title'] as String?,
         summary: m['summary'] as String?,
         source: (m['source'] as String?) ?? RecordSource.manual,
         createdAt: DateTime.parse(m['created_at'] as String),
@@ -122,6 +126,10 @@ class Commitment {
   final String status;
   final String? priority;
   final String? notes;
+
+  /// When to remind; null means at the due time (or the default reminder
+  /// time for date-only promises).
+  final DateTime? remindAt;
   final String source;
   final DateTime? completedAt;
   final DateTime createdAt;
@@ -139,6 +147,7 @@ class Commitment {
     this.status = CommitmentStatus.pending,
     this.priority,
     this.notes,
+    this.remindAt,
     this.source = RecordSource.manual,
     this.completedAt,
     required this.createdAt,
@@ -185,6 +194,7 @@ class Commitment {
         'status': status,
         'priority': priority,
         'notes': notes,
+        'remind_at': remindAt?.toIso8601String(),
         'source': source,
         'completed_at': completedAt?.toIso8601String(),
         'created_at': createdAt.toIso8601String(),
@@ -200,6 +210,7 @@ class Commitment {
         status: m['status'] as String,
         priority: m['priority'] as String?,
         notes: m['notes'] as String?,
+        remindAt: parseDate(m['remind_at']),
         source: (m['source'] as String?) ?? RecordSource.manual,
         completedAt: parseDate(m['completed_at']),
         createdAt: DateTime.parse(m['created_at'] as String),
@@ -271,6 +282,9 @@ class ImportantDate {
   final String? eventType;
   final String? notes;
   final bool recurring;
+
+  /// Days before the date to send a heads-up; null uses the Settings default.
+  final int? remindDaysBefore;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -282,6 +296,7 @@ class ImportantDate {
     this.eventType,
     this.notes,
     this.recurring = false,
+    this.remindDaysBefore,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -294,6 +309,7 @@ class ImportantDate {
         'event_type': eventType,
         'notes': notes,
         'recurring': recurring ? 1 : 0,
+        'remind_days_before': remindDaysBefore,
         'created_at': createdAt.toIso8601String(),
         'updated_at': updatedAt.toIso8601String(),
       };
@@ -306,6 +322,7 @@ class ImportantDate {
         eventType: m['event_type'] as String?,
         notes: m['notes'] as String?,
         recurring: (m['recurring'] as int? ?? 0) == 1,
+        remindDaysBefore: m['remind_days_before'] as int?,
         createdAt: DateTime.parse(m['created_at'] as String),
         updatedAt: DateTime.parse(m['updated_at'] as String),
       );

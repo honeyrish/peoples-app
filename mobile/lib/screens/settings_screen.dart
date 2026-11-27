@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/services.dart' show Uint8List;
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -20,6 +21,15 @@ import '../services/reminder_planner.dart';
 import '../widgets/backup_dialogs.dart';
 import '../widgets/common.dart';
 
+const _appVersion = '1.0.0';
+const _frequencyOptions = <int?, String>{
+  null: 'No regular follow-up',
+  3: 'Every 3 days',
+  7: 'Weekly',
+  14: 'Every 2 weeks',
+  30: 'Monthly',
+  90: 'Every 3 months',
+};
 const _weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const _leadOptions = {0: 'Only on the day', 1: '1 day before', 3: '3 days before', 7: '1 week before'};
 
@@ -120,6 +130,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (e) {
       if (mounted) showSnack(context, 'Could not export the backup: $e');
     }
+  }
+
+  Future<void> _deleteAll() async {
+    final ok = await confirm(
+      context,
+      'Delete all data?',
+      'This permanently deletes every person, conversation, memory, promise and important date '
+          'on this phone, and cancels their reminders. Settings are kept. This cannot be undone '
+          '(export a backup first if you might need it).',
+      action: 'Delete everything',
+    );
+    if (!ok) return;
+    await const BackupRepository().deleteAllData();
+    try {
+      final photos = Directory('${(await getApplicationDocumentsDirectory()).path}/photos');
+      if (await photos.exists()) await photos.delete(recursive: true);
+    } on FileSystemException {
+      // Nothing to remove.
+    }
+    await NotificationService.instance.refreshAll();
+    if (mounted) showSnack(context, 'All data deleted.');
   }
 
   static String _n(int n, String one, String many) => '$n ${n == 1 ? one : many}';
@@ -349,6 +380,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: _showDeliveryHelp,
           ),
           const Divider(height: 32),
+          Text('Follow-up defaults', style: theme.textTheme.titleMedium),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.repeat),
+            title: const Text('Contact frequency for new people'),
+            trailing: DropdownButton<int?>(
+              value: _frequencyOptions.containsKey(SettingsRepository.defaultFrequencyDays)
+                  ? SettingsRepository.defaultFrequencyDays
+                  : null,
+              items: [
+                for (final e in _frequencyOptions.entries)
+                  DropdownMenuItem(value: e.key, child: Text(e.value)),
+              ],
+              onChanged: (v) async {
+                await _repo.setDefaultFrequency(v);
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
+          const Divider(height: 32),
           Text('Availability', style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
           Text('Follow-ups and reminders are only scheduled inside this window.',
@@ -514,6 +565,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: Text('All data is stored on this device. Notes are sent to the backend '
                 'only when you use an AI feature (Analyze with AI, Ask AI, Suggest with AI, '
                 'voice notes); the backend stores nothing.'),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.delete_forever_outlined, color: theme.colorScheme.error),
+            title: Text('Delete all data', style: TextStyle(color: theme.colorScheme.error)),
+            subtitle: const Text('Every person, note, memory, promise and date on this phone'),
+            onTap: _deleteAll,
+          ),
+          const Divider(height: 32),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.info_outline),
+            title: const Text("About People's App"),
+            subtitle: const Text('Version $_appVersion · AI-assisted personal relationship manager'),
+            onTap: () => showAboutDialog(
+              context: context,
+              applicationName: "People's App",
+              applicationVersion: _appVersion,
+              children: const [
+                Text('Remember the people in your life: what you talked about, what you '
+                    'promised, and when to get back in touch.\n\n'
+                    'Your data stays on this phone. AI features send only what they need to '
+                    'your own backend, which stores nothing.'),
+              ],
+            ),
           ),
         ],
       ),

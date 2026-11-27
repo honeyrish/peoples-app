@@ -105,3 +105,14 @@ def test_provider_selection(monkeypatch):
     monkeypatch.setenv("AI_PROVIDER", "openai")
     with pytest.raises(ValueError):
         Config.from_env()
+
+
+def test_extraction_prompt_spells_out_the_calendar():
+    from app.schemas import ExtractRequest
+    from app.services.extractor import build_user_message
+
+    msg = build_user_message(ExtractRequest(note="x", reference_date="2026-11-27"))
+    assert "Reference date (when the conversation happened): 2026-11-27 (Friday)" in msg
+    assert "This week: Mon 2026-11-23" in msg
+    assert "Next week: Mon 2026-11-30, Tue 2026-12-01, Wed 2026-12-02, Thu 2026-12-03, " \
+           "Fri 2026-12-04, Sat 2026-12-05, Sun 2026-12-06" in msg

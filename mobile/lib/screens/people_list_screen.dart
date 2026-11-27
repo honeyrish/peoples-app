@@ -26,12 +26,19 @@ class _PeopleListScreenState extends State<PeopleListScreen> with RefreshOnDataC
   String? _category;
   bool _sortByFollowUp = false;
   late Future<List<Person>> _future;
+  List<String> _categories = personCategories;
 
   @override
-  void reload() => setState(() {
-        _future = const PeopleRepository()
-            .list(query: _query, category: _category, sortByFollowUp: _sortByFollowUp);
-      });
+  void reload() {
+    setState(() {
+      _future = const PeopleRepository()
+          .list(query: _query, category: _category, sortByFollowUp: _sortByFollowUp);
+    });
+    // Include custom categories people actually use.
+    const PeopleRepository().categories().then((c) {
+      if (mounted) setState(() => _categories = c);
+    });
+  }
 
   void _open(int id) => Navigator.push(
       context, MaterialPageRoute(builder: (_) => PersonProfileScreen(personId: id)));
@@ -85,7 +92,7 @@ class _PeopleListScreenState extends State<PeopleListScreen> with RefreshOnDataC
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               children: [
-                for (final c in [null, ...personCategories])
+                for (final c in [null, ..._categories])
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: FilterChip(

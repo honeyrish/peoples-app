@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
@@ -68,6 +69,13 @@ class PersonAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final photo = person.profileImagePath;
+    if (photo != null && File(photo).existsSync()) {
+      return CircleAvatar(
+        radius: radius,
+        backgroundImage: FileImage(File(photo)),
+      );
+    }
     return CircleAvatar(
       radius: radius,
       backgroundColor: scheme.primaryContainer,

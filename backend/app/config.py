@@ -24,7 +24,7 @@ class Config:
     groq_model: str = "openai/gpt-oss-120b"
     # Speech-to-text model for voice notes (always Groq; needs GROQ_API_KEY).
     stt_model: str = "whisper-large-v3-turbo"
-    max_audio_mb: int = 10
+    max_audio_mb: int = 25  # Groq Whisper accepts up to 25 MB
     app_client_token: str = ""
     max_note_chars: int = 8000
     # AI requests allowed per client per minute (0 disables). Protects your

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 
 import '../models/person.dart';
@@ -37,6 +39,17 @@ class PeopleRepository {
           : 'name COLLATE NOCASE',
     );
     return rows.map(Person.fromMap).toList();
+  }
+
+  /// The built-in categories plus any custom ones in use, for pickers and filters.
+  Future<List<String>> categories() async {
+    final rows = await (await _db).rawQuery(
+        'SELECT DISTINCT category FROM person WHERE category IS NOT NULL ORDER BY category COLLATE NOCASE');
+    final custom = [
+      for (final r in rows)
+        if (!personCategories.contains(r['category'])) r['category'] as String,
+    ];
+    return [...personCategories, ...custom];
   }
 
   Future<Person?> get(int id) async {
@@ -198,10 +211,16 @@ class ConversationRepository {
     return rows.isEmpty ? null : Conversation.fromMap(rows.first);
   }
 
-  Future<void> updateNote(Conversation c, {required String note, String? summary}) async {
+  Future<void> updateNote(Conversation c,
+      {required String note, String? summary, String? title}) async {
     await (await _db).update(
       'conversation',
-      {'raw_note': note, 'summary': summary, 'updated_at': DateTime.now().toIso8601String()},
+      {
+        'raw_note': note,
+        'summary': summary,
+        'title': title,
+        'updated_at': DateTime.now().toIso8601String(),
+      },
       where: 'id = ?',
       whereArgs: [c.id],
     );
@@ -540,7 +559,37 @@ class SettingsRepository {
   /// Cached copy of the reminder preferences; loaded at startup by [loadPrefs].
   static ReminderPrefs prefs = const ReminderPrefs();
 
+  static const _askHistory = 'ask_history';
+
+  /// Recent Ask AI questions, newest first (stored on the device only).
+  Future<List<String>> askHistory() async {
+    final raw = await get(_askHistory);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      return [for (final q in jsonDecode(raw) as List) q as String];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> addAskHistory(String question) async {
+    final list = [question, ...(await askHistory()).where((q) => q != question)];
+    await set(_askHistory, jsonEncode(list.take(10).toList()));
+  }
+
+  Future<void> clearAskHistory() => set(_askHistory, '');
+
+  /// Contact frequency pre-filled for new people (null: no regular follow-up).
+  static int? defaultFrequencyDays;
+  static const _defaultFrequency = 'default_frequency_days';
+
+  Future<void> setDefaultFrequency(int? days) async {
+    defaultFrequencyDays = days;
+    await set(_defaultFrequency, days?.toString() ?? '');
+  }
+
   Future<ReminderPrefs> loadPrefs() async {
+    defaultFrequencyDays = int.tryParse(await get(_defaultFrequency) ?? '');
     prefs = ReminderPrefs(
       enabled: (await get(_notificationsEnabled)) != 'false',
       reminderMinutes: int.tryParse(await get(_reminderMinutes) ?? '') ?? 9 * 60,
@@ -609,6 +658,18 @@ class BackupRepository {
       }
     });
     await const SettingsRepository().loadPrefs();
+    notifyDataChanged();
+  }
+
+  /// Deletes every person and everything about them (settings are kept).
+  Future<void> deleteAllData() async {
+    final db = await _db;
+    await db.transaction((txn) async {
+      await txn.delete('reminder');
+      for (final name in BackupFormat.tables.keys.toList().reversed) {
+        if (name != 'app_setting') await txn.delete(name);
+      }
+    });
     notifyDataChanged();
   }
 }

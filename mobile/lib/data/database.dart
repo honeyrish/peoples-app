@@ -31,6 +31,15 @@ class AppDatabase {
       )''',
       'CREATE INDEX idx_follow_up_event_person ON follow_up_event(person_id, occurred_at)',
     ],
+    // v2 -> v3
+    [
+      // Optional conversation title.
+      'ALTER TABLE conversation ADD COLUMN title TEXT',
+      // A promise's own reminder time (otherwise: at the due time).
+      'ALTER TABLE commitment ADD COLUMN remind_at TEXT',
+      // Per-date reminder lead time in days (otherwise: the Settings default).
+      'ALTER TABLE important_date ADD COLUMN remind_days_before INTEGER',
+    ],
   ];
 
   static int get version => 1 + migrations.length;

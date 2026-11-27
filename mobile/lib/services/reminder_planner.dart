@@ -151,6 +151,25 @@ List<PlannedReminder> planReminders({
     ));
   }
 
+  // Promises with their own reminder time ("Remind me"): an extra reminder
+  // then, also for promises with no due date.
+  for (final c in openCommitments) {
+    final at = c.remindAt;
+    if (!c.isOpen || at == null || !at.isAfter(now) || at.isAfter(horizon)) continue;
+    final due = c.dueDate;
+    if (due != null && !at.isBefore(due)) continue; // the due reminder covers it
+    final who = c.personName ?? names[c.personId];
+    out.add(PlannedReminder(
+      key: 'commitment:${c.id}:remind:${at.toIso8601String()}',
+      type: ReminderType.commitment,
+      title: due == null ? 'Reminder' : 'Reminder · due ${_shortDay(due)}',
+      body: who == null ? c.description : '${c.description} — for $who',
+      scheduledAt: avail.adjust(at),
+      personId: c.personId,
+      commitmentId: c.id,
+    ));
+  }
+
   // Promises with a due date. Date-only ones remind at the reminder time.
   for (final c in openCommitments) {
     final due = c.dueDate;
@@ -192,12 +211,13 @@ List<PlannedReminder> planReminders({
         importantDateId: d.id,
       ));
     }
-    if (prefs.dateLeadDays > 0) {
-      final before = atReminderTime(occ.subtract(Duration(days: prefs.dateLeadDays)));
+    final lead = d.remindDaysBefore ?? prefs.dateLeadDays;
+    if (lead > 0) {
+      final before = atReminderTime(occ.subtract(Duration(days: lead)));
       if (before.isAfter(now)) {
-        final when = prefs.dateLeadDays == 1 ? 'Tomorrow' : 'In ${prefs.dateLeadDays} days';
+        final when = lead == 1 ? 'Tomorrow' : 'In $lead days';
         out.add(PlannedReminder(
-          key: 'date:${d.id}:${occ.toIso8601String()}:before${prefs.dateLeadDays}',
+          key: 'date:${d.id}:${occ.toIso8601String()}:before$lead',
           type: ReminderType.importantDate,
           title: '$when · $label',
           body: _dateBody(d, who),
@@ -216,6 +236,9 @@ List<PlannedReminder> planReminders({
   keyed.sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
   return keyed.length > maxScheduledReminders ? keyed.sublist(0, maxScheduledReminders) : keyed;
 }
+
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+String _shortDay(DateTime d) => '${_months[d.month - 1]} ${d.day}';
 
 /// 32-bit FNV-1a: small, stable across runs and Dart versions (unlike
 /// String.hashCode), which matters because keys are persisted.

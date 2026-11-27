@@ -43,6 +43,7 @@ class _AiReviewScreenState extends State<AiReviewScreen> {
         personId: pid,
         conversationDate: c.conversationDate,
         rawNote: c.rawNote,
+        title: c.title,
         summary: _summary.text.trim().isEmpty ? null : _summary.text.trim(),
         source: RecordSource.ai,
         createdAt: now,

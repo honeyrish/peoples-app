@@ -33,7 +33,7 @@ Release builds of the app only talk to `https://` backends, so the backend must 
    - `AI_PROVIDER=groq` plus `GROQ_API_KEY` (or `anthropic` plus `ANTHROPIC_API_KEY`)
    - `APP_CLIENT_TOKEN=<token from step 1>`
    - Optional: `RATE_LIMIT_PER_MINUTE` (default 30, per app token)
-   - Voice notes: `GROQ_API_KEY` is required even when `AI_PROVIDER=anthropic`, because transcription uses Groq Whisper. Optional: `STT_MODEL` (default `whisper-large-v3-turbo`), `MAX_AUDIO_MB` (default 10).
+   - Voice notes: `GROQ_API_KEY` is required even when `AI_PROVIDER=anthropic`, because transcription uses Groq Whisper. Optional: `STT_MODEL` (default `whisper-large-v3-turbo`), `MAX_AUDIO_MB` (default 25, the Groq limit).
 
    In production the server **refuses to start** if the token is shorter than 24 characters, the provider key is missing, or rate limiting is off.
 3. **Run it** in one of these ways:

@@ -8,6 +8,18 @@ import '../data/repositories.dart';
 import '../services/ai_api.dart';
 import 'common.dart';
 
+/// Contact names for the speech model, so it spells them the way the user
+/// does. [personName] comes first.
+Future<String> contactNameHint(String? personName) async {
+  final names = [
+    if (personName != null) personName,
+    for (final p in await const PeopleRepository().list())
+      if (p.name != personName) p.name,
+  ];
+  final hint = names.join(', ');
+  return hint.length > 480 ? hint.substring(0, 480) : hint;
+}
+
 /// Record a voice note and turn it into text. The recording is uploaded to
 /// your backend for transcription (only when you stop recording) and is
 /// deleted from the phone afterwards.
@@ -107,7 +119,7 @@ class _VoiceNoteButtonState extends State<VoiceNoteButton> {
       final text = await AiApi().transcribe(
         audio: bytes,
         filename: 'note.m4a',
-        hint: await _nameHint(),
+        hint: await contactNameHint(widget.personName),
       );
       if (text.trim().isEmpty) throw ApiException('No speech was detected. Try again.');
       widget.onText(text.trim());
@@ -124,16 +136,6 @@ class _VoiceNoteButtonState extends State<VoiceNoteButton> {
     await _levels?.cancel();
     await _delete(await _recorder.stop() ?? _path);
     setState(() => _phase = _Phase.idle);
-  }
-
-  Future<String> _nameHint() async {
-    final names = [
-      if (widget.personName != null) widget.personName!,
-      for (final p in await const PeopleRepository().list())
-        if (p.name != widget.personName) p.name,
-    ];
-    final hint = names.join(', ');
-    return hint.length > 480 ? hint.substring(0, 480) : hint;
   }
 
   Future<void> _delete(String? path) async {

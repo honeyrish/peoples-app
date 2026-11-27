@@ -169,4 +169,43 @@ void main() {
     expect(diff.toSchedule.map((r) => r.key), ['c']);
     expect(diff.toCancel.map((r) => r.id), [1]);
   });
+
+  test("a promise's own reminder time adds an earlier reminder, even without a due date", () {
+    final rs = planReminders(
+      now: now,
+      prefs: const ReminderPrefs(),
+      openCommitments: [
+        Commitment(id: 1, personId: 1, description: 'Call back', remindAt: DateTime(2026, 11, 27, 17),
+            createdAt: now, updatedAt: now),
+        Commitment(id: 2, personId: 1, description: 'Send notes', dueDate: DateTime(2026, 12, 4, 18),
+            remindAt: DateTime(2026, 12, 3, 9), createdAt: now, updatedAt: now),
+        // Reminder after the due time: the due reminder already covers it.
+        Commitment(id: 3, personId: 1, description: 'Late', dueDate: DateTime(2026, 12, 1, 9),
+            remindAt: DateTime(2026, 12, 2, 9), createdAt: now, updatedAt: now),
+        // Reminder in the past: nothing extra.
+        Commitment(id: 4, personId: 1, description: 'Past', remindAt: DateTime(2026, 11, 1),
+            createdAt: now, updatedAt: now),
+      ],
+    );
+    final byTitle = {for (final r in rs) '${r.commitmentId}:${r.title}': r.scheduledAt};
+    expect(byTitle, {
+      '1:Reminder': DateTime(2026, 11, 27, 17),
+      '2:Reminder · due Dec 4': DateTime(2026, 12, 3, 9),
+      '2:Promise due': DateTime(2026, 12, 4, 18),
+      '3:Promise due': DateTime(2026, 12, 1, 9),
+    });
+  });
+
+  test('an important date can override the heads-up lead time', () {
+    ImportantDate date(int id, int? lead) => ImportantDate(id: id, personId: 1, title: 'Exam $id',
+        date: DateTime(2026, 12, 20), remindDaysBefore: lead, createdAt: now, updatedAt: now);
+    final rs = planReminders(
+      now: now,
+      prefs: const ReminderPrefs(dateLeadDays: 1),
+      importantDates: [date(1, null), date(2, 7), date(3, 0)],
+    );
+    final titles = rs.map((r) => r.title).toList();
+    expect(titles, containsAll(['Tomorrow · Exam 1', 'In 7 days · Exam 2']));
+    expect(titles.where((t) => t.contains('Exam 3')), ['Today · Exam 3']);
+  });
 }
