@@ -135,6 +135,8 @@ class _HomeShellState extends State<HomeShell> {
       if (!await WelcomeScreen.seen() && mounted) {
         await Navigator.push(context, MaterialPageRoute(builder: (_) => const WelcomeScreen()));
       }
+      // Ask for notifications once the tour has explained what they're for.
+      await NotificationService.instance.requestPermissionOnce();
       if (mounted) await showTipOnce(context, Tip.home);
     });
   }

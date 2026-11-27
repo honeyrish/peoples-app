@@ -25,6 +25,6 @@ Future<void> main() async {
   CallHistory.syncContacted(); // calls since last time count as contact (opt-in)
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     await notifications.handleLaunchNotification();
-    await notifications.requestPermissionOnce();
+    // The notification permission is asked after the welcome tour (HomeShell).
   });
 }
