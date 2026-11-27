@@ -8,6 +8,7 @@ import '../widgets/common.dart';
 import '../widgets/quick_dialogs.dart';
 import '../widgets/call_recording_button.dart';
 import '../widgets/scan_photo_button.dart';
+import '../widgets/tips.dart';
 import '../widgets/voice_note_button.dart';
 import 'ai_review_screen.dart';
 
@@ -24,6 +25,12 @@ class _AddConversationScreenState extends State<AddConversationScreen> {
   final _title = TextEditingController();
   DateTime _date = DateTime.now();
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => showTipOnce(context, Tip.note));
+  }
 
   @override
   void dispose() {

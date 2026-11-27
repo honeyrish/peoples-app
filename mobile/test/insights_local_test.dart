@@ -102,4 +102,37 @@ void main() {
     expect(r.conversations, 2);
     expect(r.reconnected, 1); // person 1: Sep 1 -> Nov 20
   });
+
+  test('relationship story: daily scores, weekly counts and gaps', () {
+    final story = relationshipStory(
+      interactions: [
+        DateTime(2026, 11, 1, 18),
+        DateTime(2026, 11, 1, 20), // same day counts once
+        DateTime(2026, 11, 11),
+        DateTime(2026, 11, 26),
+      ],
+      now: now,
+      frequencyDays: 10,
+      days: 30,
+      weeks: 4,
+    );
+    // Before the first interaction there's no score.
+    expect(story.scores.first, (DateTime(2026, 10, 30), null));
+    // On a contact day the score is full; it decays as days pass.
+    expect(story.scores.firstWhere((s) => s.$1 == DateTime(2026, 11, 11)).$2, 100);
+    expect(story.scores.firstWhere((s) => s.$1 == DateTime(2026, 11, 25)).$2, 55); // 14 of 10 days
+    expect(story.scores.last, (DateTime(2026, 11, 28), 100)); // 2 days after contact
+    expect(story.weekly, [0, 1, 0, 1]); // Nov 11 and Nov 26; Nov 1 is 5 weeks back
+    expect(story.interactions, 3);
+    expect(story.averageGapDays, 12.5);
+    expect(story.longestGapDays, 15);
+    expect(story.firstInteraction, DateTime(2026, 11, 1));
+  });
+
+  test('healthScore curve', () {
+    expect(healthScore(0, 10), 100);
+    expect(healthScore(5, 10), 100);
+    expect(healthScore(10, 10), 75);
+    expect(healthScore(25, 10), 0);
+  });
 }

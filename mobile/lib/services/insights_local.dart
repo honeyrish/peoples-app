@@ -145,3 +145,71 @@ int weekStreak(Iterable<DateTime> interactions, DateTime now) {
   }
   return streak;
 }
+
+/// Health score (0-100) for [daysSince] days since contact with a wanted
+/// contact interval of [frequency] days; same curve as [relationshipHealth].
+int healthScore(int daysSince, int frequency) {
+  final ratio = daysSince / frequency;
+  return (100 - ((ratio - 0.5).clamp(0, 2) * 50)).round().clamp(0, 100);
+}
+
+class RelationshipStory {
+  /// (day, score) for each of the last N days; score null before the first
+  /// interaction.
+  final List<(DateTime, int?)> scores;
+
+  /// Interactions per week, oldest first; the last entry is this week.
+  final List<int> weekly;
+  final int interactions;
+  final double? averageGapDays;
+  final int? longestGapDays;
+  final DateTime? firstInteraction;
+  const RelationshipStory(this.scores, this.weekly, this.interactions, this.averageGapDays,
+      this.longestGapDays, this.firstInteraction);
+}
+
+/// How a relationship has developed: daily health over [days] days and
+/// interactions per week over [weeks] weeks, from the dates you were in touch
+/// (notes and "contacted" events).
+RelationshipStory relationshipStory({
+  required Iterable<DateTime> interactions,
+  required DateTime now,
+  int? frequencyDays,
+  int days = 90,
+  int weeks = 12,
+}) {
+  final freq = frequencyDays ?? 30;
+  final touches = {for (final t in interactions) _day(t)}.toList()..sort();
+  final today = _day(now);
+
+  final scores = <(DateTime, int?)>[];
+  var idx = -1; // index of the latest touch on or before the day
+  final start = DateTime(today.year, today.month, today.day - (days - 1));
+  for (var i = 0; i < days; i++) {
+    final day = DateTime(start.year, start.month, start.day + i);
+    while (idx + 1 < touches.length && !touches[idx + 1].isAfter(day)) {
+      idx++;
+    }
+    scores.add((day, idx < 0 ? null : healthScore(day.difference(touches[idx]).inDays, freq)));
+  }
+
+  DateTime monday(DateTime d) => DateTime(d.year, d.month, d.day - (d.weekday - 1));
+  final thisWeek = monday(today);
+  final weekly = List<int>.filled(weeks, 0);
+  for (final t in touches) {
+    final w = thisWeek.difference(monday(t)).inDays ~/ 7;
+    if (w >= 0 && w < weeks) weekly[weeks - 1 - w]++;
+  }
+
+  final gaps = [
+    for (var i = 1; i < touches.length; i++) touches[i].difference(touches[i - 1]).inDays,
+  ];
+  return RelationshipStory(
+    scores,
+    weekly,
+    touches.length,
+    gaps.isEmpty ? null : gaps.reduce((a, b) => a + b) / gaps.length,
+    gaps.isEmpty ? null : gaps.reduce((a, b) => a > b ? a : b),
+    touches.isEmpty ? null : touches.first,
+  );
+}

@@ -70,6 +70,19 @@ Color healthColor(HealthLevel level, ColorScheme scheme) => switch (level) {
       HealthLevel.unknown => scheme.outlineVariant,
     };
 
+/// A stable, friendly colour per name, so avatars without photos differ.
+Color _avatarColor(String name) {
+  const palette = [
+    Color(0xFF3F6E8C), Color(0xFF7A5AF8), Color(0xFFE07A2E), Color(0xFF2E9E5B),
+    Color(0xFFB4406A), Color(0xFF1F8A9E), Color(0xFF8C6D1F), Color(0xFF5865C9),
+  ];
+  var h = 0;
+  for (final c in name.codeUnits) {
+    h = (h * 31 + c) & 0x7fffffff;
+  }
+  return palette[h % palette.length];
+}
+
 class PersonAvatar extends StatelessWidget {
   final Person person;
   final double radius;
@@ -86,9 +99,11 @@ class PersonAvatar extends StatelessWidget {
         ? CircleAvatar(radius: radius, backgroundImage: FileImage(File(photo)))
         : CircleAvatar(
             radius: radius,
-            backgroundColor: scheme.primaryContainer,
-            foregroundColor: scheme.onPrimaryContainer,
-            child: Text(person.initials, style: TextStyle(fontSize: radius * 0.8)),
+            backgroundColor: _avatarColor(person.name).withValues(alpha: 0.18),
+            foregroundColor: _avatarColor(person.name),
+            child: Text(person.initials,
+                style: TextStyle(
+                    fontSize: radius * 0.72, fontWeight: FontWeight.w600, fontFamily: 'Poppins')),
           );
     final h = health;
     if (h == null) return avatar;

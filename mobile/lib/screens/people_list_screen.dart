@@ -4,6 +4,7 @@ import '../data/repositories.dart';
 import '../models/person.dart';
 import '../services/insights_local.dart';
 import '../widgets/common.dart';
+import '../widgets/ui.dart';
 import 'import_contacts_screen.dart';
 import 'person_form_screen.dart';
 import 'person_profile_screen.dart';
@@ -65,7 +66,7 @@ class _PeopleListScreenState extends State<PeopleListScreen> with RefreshOnDataC
                 context, MaterialPageRoute(builder: (_) => const ImportContactsScreen())),
           ),
           PopupMenuButton<bool>(
-            icon: const Icon(Icons.sort),
+            icon: const Icon(Icons.sort_rounded),
             initialValue: _sortByFollowUp,
             onSelected: (v) {
               _sortByFollowUp = v;
@@ -79,7 +80,7 @@ class _PeopleListScreenState extends State<PeopleListScreen> with RefreshOnDataC
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        icon: const Icon(Icons.person_add_alt),
+        icon: const Icon(Icons.person_add_alt_1_rounded),
         label: const Text('Add person'),
         onPressed: () async {
           final id = await Navigator.push<int>(
@@ -92,8 +93,15 @@ class _PeopleListScreenState extends State<PeopleListScreen> with RefreshOnDataC
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: SearchBar(
-              hintText: 'Search by name',
-              leading: const Icon(Icons.search),
+              hintText: 'Search people',
+              elevation: const WidgetStatePropertyAll(0),
+              backgroundColor: WidgetStatePropertyAll(
+                  Theme.of(context).colorScheme.surfaceContainerLowest),
+              side: WidgetStatePropertyAll(BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.5))),
+              shape: WidgetStatePropertyAll(
+                  RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+              leading: const Icon(Icons.search_rounded),
               onChanged: (v) => _debounce(() {
                 if (!mounted) return;
                 _query = v;
@@ -129,10 +137,25 @@ class _PeopleListScreenState extends State<PeopleListScreen> with RefreshOnDataC
                 if (!snap.hasData) return const Center(child: CircularProgressIndicator());
                 final people = snap.data!;
                 if (people.isEmpty) {
+                  final searching = _query.isNotEmpty || _category != null;
                   return Center(
-                    child: EmptyHint(_query.isEmpty && _category == null
-                        ? 'No people yet. Tap "Add person" to start.'
-                        : 'No matches.'),
+                    child: SingleChildScrollView(
+                      child: EmptyState(
+                        icon: searching ? Icons.search_off_rounded : Icons.diversity_3_rounded,
+                        title: searching ? 'No matches' : 'No people yet',
+                        message: searching
+                            ? 'Try another name or category.'
+                            : 'Add someone you want to stay close to, or import them from your contacts.',
+                        action: searching
+                            ? null
+                            : OutlinedButton.icon(
+                                icon: const Icon(Icons.contacts_outlined),
+                                label: const Text('Import from contacts'),
+                                onPressed: () => Navigator.push(context,
+                                    MaterialPageRoute(builder: (_) => const ImportContactsScreen())),
+                              ),
+                      ),
+                    ),
                   );
                 }
                 final now = DateTime.now();
@@ -149,16 +172,35 @@ class _PeopleListScreenState extends State<PeopleListScreen> with RefreshOnDataC
                     ];
                     final health =
                         relationshipHealth(p, now, hasOverduePromise: _overdue.contains(p.id));
-                    return ListTile(
-                      leading: PersonAvatar(p, health: health),
-                      title: Text(p.name),
-                      subtitle: Text([health.label, ...details].join(' · ')),
-                      trailing: due
-                          ? Icon(Icons.notifications_active,
-                              color: Theme.of(context).colorScheme.tertiary,
-                              semanticLabel: 'Follow-up due')
-                          : null,
+                    final theme = Theme.of(context);
+                    return Panel(
+                      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       onTap: () => _open(p.id!),
+                      child: Row(children: [
+                        PersonAvatar(p, health: health, radius: 24),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(p.name, style: theme.textTheme.titleSmall?.copyWith(fontSize: 15)),
+                            const SizedBox(height: 2),
+                            Text(details.isEmpty ? 'Tap to add details' : details.join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall),
+                            const SizedBox(height: 6),
+                            Pill(health.label, color: healthColor(health.level, theme.colorScheme)),
+                          ]),
+                        ),
+                        if (due)
+                          Tooltip(
+                            message: 'Follow-up due',
+                            child: IconBadge(Icons.notifications_active_rounded,
+                                color: theme.colorScheme.tertiary, size: 34),
+                          )
+                        else
+                          Icon(Icons.chevron_right_rounded, color: theme.colorScheme.outline),
+                      ]),
                     );
                   },
                 );

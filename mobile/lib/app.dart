@@ -10,11 +10,14 @@ import 'screens/person_profile_screen.dart';
 import 'screens/promises_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/welcome_screen.dart';
 import 'services/ai_api.dart';
 import 'services/app_lock.dart';
 import 'services/call_history.dart';
 import 'services/appearance.dart';
 import 'services/notifications.dart';
+import 'theme.dart';
+import 'widgets/tips.dart';
 import 'widgets/lock_screen.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -85,9 +88,8 @@ class PeoplesApp extends StatelessWidget {
       scaffoldMessengerKey: scaffoldMessengerKey,
       title: "People's App",
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: seed, useMaterial3: true),
-      darkTheme: ThemeData(
-          colorSchemeSeed: seed, brightness: Brightness.dark, useMaterial3: true),
+      theme: buildTheme(seed, Brightness.light),
+      darkTheme: buildTheme(seed, Brightness.dark),
       themeMode: mode,
       home: const HomeShell(),
       // The lock screen sits above the navigator, covering every page/dialog.
@@ -129,7 +131,15 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     _lifecycle; // start listening
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!await WelcomeScreen.seen() && mounted) {
+        await Navigator.push(context, MaterialPageRoute(builder: (_) => const WelcomeScreen()));
+      }
+      if (mounted) await showTipOnce(context, Tip.home);
+    });
   }
+
+  static const _tabTips = [Tip.home, Tip.people, Tip.promises, Tip.search, Tip.settings];
 
   @override
   void dispose() {
@@ -141,10 +151,15 @@ class _HomeShellState extends State<HomeShell> {
   /// launch only pays for the Home tab.
   final _visited = <int>{0};
 
-  void _goTo(int i) => setState(() {
-        _index = i;
-        _visited.add(i);
-      });
+  void _goTo(int i) {
+    setState(() {
+      _index = i;
+      _visited.add(i);
+    });
+    if (i > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => showTipOnce(context, _tabTips[i]));
+    }
+  }
 
   Widget _page(int i) => switch (i) {
         0 => HomeScreen(onOpenTab: _goTo),
@@ -163,16 +178,39 @@ class _HomeShellState extends State<HomeShell> {
           for (var i = 0; i < 5; i++) _visited.contains(i) ? _page(i) : const SizedBox.shrink(),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: _goTo,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'People'),
-          NavigationDestination(icon: Icon(Icons.task_alt_outlined), selectedIcon: Icon(Icons.task_alt), label: 'Promises'),
-          NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
-        ],
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.4)),
+          ),
+        ),
+        child: NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: _goTo,
+          destinations: const [
+            NavigationDestination(
+                icon: Icon(Icons.space_dashboard_outlined),
+                selectedIcon: Icon(Icons.space_dashboard_rounded),
+                label: 'Home'),
+            NavigationDestination(
+                icon: Icon(Icons.people_outline_rounded),
+                selectedIcon: Icon(Icons.people_rounded),
+                label: 'People'),
+            NavigationDestination(
+                icon: Icon(Icons.task_alt_outlined),
+                selectedIcon: Icon(Icons.task_alt_rounded),
+                label: 'Promises'),
+            NavigationDestination(
+                icon: Icon(Icons.search_rounded),
+                selectedIcon: Icon(Icons.manage_search_rounded),
+                label: 'Search'),
+            NavigationDestination(
+                icon: Icon(Icons.tune_outlined),
+                selectedIcon: Icon(Icons.tune_rounded),
+                label: 'Settings'),
+          ],
+        ),
       ),
     );
   }

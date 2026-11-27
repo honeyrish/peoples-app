@@ -70,4 +70,6 @@ Plain HTTP is allowed in **debug builds only** (`android/app/src/debug/AndroidMa
 - **Photo to note:** "Scan a photo or screenshot" on the note screen reads the text on the phone (ML Kit, English and Hindi), then "Analyze with AI" picks out the details.
 - **Send drafts:** AI-drafted messages have WhatsApp and SMS buttons that open the chat with the text filled in.
 - **Languages, themes and widget:** notes and voice in English, Hindi or Hinglish; light, dark or system theme with five accent colours; a home-screen widget showing today's items (only a count while app lock is on).
+- **Design and guidance:** Poppins headings, gradient headers, card layouts and coloured avatars. A welcome tour on first launch and a one-time tip on each main screen, which you can turn off or replay in Settings → Help & tips.
+- **Relationship graph:** on a profile, tap the health ring, then **Show more**, or use **Health graph**. It shows the health score over 90 days, interactions per week, the usual and longest gaps, and promises kept.
 - **iOS:** the `ios/` project and notification setup are included, but building and testing them needs a Mac with Xcode (`flutter build ios`). They're untested.

@@ -22,6 +22,9 @@ import '../services/notifications.dart';
 import '../services/reminder_planner.dart';
 import '../widgets/backup_dialogs.dart';
 import '../widgets/common.dart';
+import '../widgets/tips.dart';
+import '../widgets/ui.dart';
+import 'welcome_screen.dart';
 
 const _appVersion = '1.0.0';
 const _frequencyOptions = <int?, String>{
@@ -53,6 +56,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _voiceLanguage = '';
   bool _callsOn = false;
   bool _callsAuto = true;
+  bool _tipsOn = true;
 
   // Permissions can change in Android settings while we are away.
   late final AppLifecycleListener _lifecycle = AppLifecycleListener(onResume: _load);
@@ -75,6 +79,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final voice = await _repo.get('voice_language') ?? '';
     final callsOn = await CallHistory.enabled();
     final callsAuto = await CallHistory.autoMarkContacted();
+    final tipsOn = await Tips.enabled();
     if (mounted) {
       setState(() {
         _prefs = prefs;
@@ -84,6 +89,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _voiceLanguage = voice;
         _callsOn = callsOn;
         _callsAuto = callsAuto;
+        _tipsOn = tipsOn;
       });
     }
   }
@@ -318,6 +324,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ? '24:00'
       : FollowUpScheduler.formatTime(minutes ~/ 60, minutes % 60);
 
+  Widget _heading(String title, IconData icon) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Row(children: [
+          IconBadge(icon, size: 34),
+          const SizedBox(width: 12),
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -327,7 +342,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('Reminders', style: theme.textTheme.titleMedium),
+          _heading('Reminders', Icons.notifications_active_rounded),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Notifications'),
@@ -394,7 +409,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: _showDeliveryHelp,
           ),
           const Divider(height: 32),
-          Text('Daily briefing', style: theme.textTheme.titleMedium),
+          _heading('Daily briefing', Icons.wb_sunny_rounded),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             secondary: const Icon(Icons.wb_sunny_outlined),
@@ -420,7 +435,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
               }),
             ),
           const Divider(height: 32),
-          Text('Appearance', style: theme.textTheme.titleMedium),
+          _heading('Help & tips', Icons.lightbulb_rounded),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Show tips on first use'),
+            subtitle: const Text('A short explanation the first time you open each screen'),
+            value: _tipsOn,
+            onChanged: (v) async {
+              await Tips.setEnabled(v);
+              setState(() => _tipsOn = v);
+            },
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.replay_rounded),
+            title: const Text('Show all tips again'),
+            onTap: () async {
+              await Tips.reset();
+              setState(() => _tipsOn = true);
+              if (context.mounted) showSnack(context, 'Tips will appear again as you use the app.');
+            },
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.slideshow_rounded),
+            title: const Text('Replay the welcome tour'),
+            onTap: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => const WelcomeScreen())),
+          ),
+          const Divider(height: 32),
+          _heading('Appearance', Icons.palette_rounded),
           ValueListenableBuilder(
             valueListenable: Appearance.notifier,
             builder: (context, a, _) => Column(children: [
@@ -458,7 +502,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ]),
           ),
           const Divider(height: 32),
-          Text('Voice & language', style: theme.textTheme.titleMedium),
+          _heading('Voice & language', Icons.translate_rounded),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.translate),
@@ -479,7 +523,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           if (CallHistory.supported) ...[
             const Divider(height: 32),
-            Text('Phone calls', style: theme.textTheme.titleMedium),
+            _heading('Phone calls', Icons.call_rounded),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               secondary: const Icon(Icons.call_outlined),
@@ -512,7 +556,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
           ],
           const Divider(height: 32),
-          Text('Follow-up defaults', style: theme.textTheme.titleMedium),
+          _heading('Follow-up defaults', Icons.repeat_rounded),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.repeat),
@@ -532,7 +576,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const Divider(height: 32),
-          Text('Availability', style: theme.textTheme.titleMedium),
+          _heading('Availability', Icons.event_available_rounded),
           const SizedBox(height: 4),
           Text('Follow-ups and reminders are only scheduled inside this window.',
               style: theme.textTheme.bodySmall),
@@ -604,7 +648,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           const Divider(height: 32),
-          Text('AI backend', style: theme.textTheme.titleMedium),
+          _heading('AI backend', Icons.cloud_rounded),
           const SizedBox(height: 12),
           TextField(
             controller: _url,
@@ -633,7 +677,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: FilledButton(onPressed: _saveBackend, child: const Text('Save')),
           ),
           const Divider(height: 32),
-          Text('Backup', style: theme.textTheme.titleMedium),
+          _heading('Backup', Icons.backup_rounded),
           const SizedBox(height: 4),
           Text('Your data lives on this phone. Android also backs it up to your Google '
               'account automatically (encrypted with your screen lock) when backup is on in '
@@ -654,7 +698,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onTap: _import,
           ),
           const Divider(height: 32),
-          Text('App lock', style: theme.textTheme.titleMedium),
+          _heading('App lock', Icons.lock_rounded),
           ListenableBuilder(
             listenable: AppLock.instance,
             builder: (context, _) {
