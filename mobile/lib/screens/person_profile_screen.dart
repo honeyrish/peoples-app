@@ -4,8 +4,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/repositories.dart';
 import '../models/person.dart';
 import '../models/records.dart';
+import '../services/insights_local.dart';
 import '../widgets/common.dart';
 import '../widgets/follow_up_advice_sheet.dart';
+import '../widgets/person_ai_sheets.dart';
 import '../widgets/quick_dialogs.dart';
 import 'add_conversation_screen.dart';
 import 'memories_screen.dart';
@@ -118,7 +120,23 @@ class _PersonProfileScreenState extends State<PersonProfileScreen> with RefreshO
         padding: const EdgeInsets.only(bottom: 96),
         children: [
           const SizedBox(height: 16),
-          Center(child: PersonAvatar(p, radius: 40)),
+          Builder(builder: (context) {
+            final now = DateTime.now();
+            final health = relationshipHealth(p, now,
+                hasOverduePromise: d.commitments.any((c) => c.isOverdue(now)));
+            return Column(children: [
+              Center(child: PersonAvatar(p, radius: 40, health: health)),
+              const SizedBox(height: 4),
+              Center(
+                child: Text(
+                  health.score == null ? health.label : '${health.label} · ${health.score}/100',
+                  style: TextStyle(
+                      color: healthColor(health.level, Theme.of(context).colorScheme),
+                      fontWeight: FontWeight.w600),
+                ),
+              ),
+            ]);
+          }),
           const SizedBox(height: 8),
           Center(child: Text(p.name, style: theme.textTheme.headlineSmall)),
           if (p.category != null) Center(child: Text(p.category!)),
@@ -204,6 +222,21 @@ class _PersonProfileScreenState extends State<PersonProfileScreen> with RefreshO
                 ),
               ]),
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(spacing: 8, runSpacing: 4, children: [
+              ActionChip(
+                avatar: const Icon(Icons.bolt, size: 18),
+                label: const Text('Before you meet'),
+                onPressed: () => showMeetBrief(context, p),
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.card_giftcard, size: 18),
+                label: const Text('Gift & plan ideas'),
+                onPressed: () => showGiftIdeas(context, p),
+              ),
+            ]),
           ),
           SectionHeader('Promises',
               trailing: IconButton(

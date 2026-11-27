@@ -122,6 +122,24 @@ Original plan:
   - The notification-permission prompt is tracked per install (a marker in the cache folder), so a restored phone still asks.
 - **Hosting:** `render.yaml` sets up the backend on Render's free plan. The app wakes a sleeping backend on launch and resume. `--dart-define=BACKEND_URL / APP_TOKEN` set build-time defaults.
 
+### Phase 7: Engagement features (built)
+- **Backend** (`services/insights.py`):
+  - `/api/brief`, `/api/ideas` and `/api/briefing` keep only output that cites refs which were sent.
+  - `/api/label-speakers` returns `reliable: false` when the labelled turns drop or add more than 10% of the transcript's words, and the app then keeps the plain transcript.
+  - Extraction understands Hindi and Hinglish.
+  - Today, tomorrow, weekday names and "this/next <weekday>" are resolved on the server (`resolve_relative`), so they never rely on the model's date arithmetic.
+- **On the phone, no AI** (all unit-tested):
+  - `insights_local.dart`: relationship health, the monthly recap and the weekly streak.
+  - `daily_briefing.dart`: the briefing items. The next 3 mornings are scheduled as notifications (id range 2,000,000+) and rebuilt on every sync.
+  - `call_history.dart`: call matching on the last 10 digits of the number. It uses a MainActivity channel that needs READ_CALL_LOG only.
+- **Widget:** `PeopleWidgetProvider` plus `home_widget`, updated on every sync. It shows only a count while app lock is on.
+- **Other:**
+  - Contacts import (`flutter_contacts`, read-only).
+  - Photo-to-text (`google_mlkit_text_recognition`, Latin plus Devanagari, on the device).
+  - WhatsApp/SMS send buttons.
+  - Theme mode and accent colour (`appearance.dart`).
+  - App icon (`assets/icon`, generated with `flutter_launcher_icons`).
+
 ### Not built
 - Direct Google Drive sign-in from the app. It would need a Google Cloud OAuth project; sharing the file and Android Auto Backup cover cloud backup without one.
 - iOS builds and testing (need macOS and Xcode).

@@ -145,6 +145,45 @@ class AiApi {
   Future<FollowUpAdvice> suggestFollowUp(Map<String, Object?> payload) async =>
       FollowUpAdvice.fromJson(await _post('/api/suggest-follow-up', payload));
 
+  /// "Before you meet" refresher. [payload] from `buildFollowUpRequest`.
+  Future<MeetBrief> brief(Map<String, Object?> payload) async =>
+      MeetBrief.fromJson(await _post('/api/brief', payload));
+
+  /// Gift or plan ideas. [payload] from `buildFollowUpRequest`.
+  Future<List<GiftIdea>> ideas(Map<String, Object?> payload, {String? occasion}) async {
+    final body = await _post('/api/ideas', {...payload, if (occasion != null) 'occasion': occasion});
+    return [
+      for (final i in (body['ideas'] as List? ?? const []))
+        GiftIdea(i['title'] as String, (i['why'] as String?) ?? ''),
+    ];
+  }
+
+  /// AI wording of the morning briefing.
+  Future<(String, List<String>)> briefing(DateTime today, List<AssistantRecord> records) async {
+    final body = await _post('/api/briefing', {
+      'today': DateFormat('yyyy-MM-dd').format(today),
+      'records': [for (final r in records) r.toJson()],
+    });
+    return (
+      (body['headline'] as String?) ?? '',
+      [for (final l in (body['lines'] as List? ?? const [])) l['text'] as String],
+    );
+  }
+
+  /// Best-guess speaker turns for a call transcript, or null if the AI's
+  /// version wasn't faithful enough to use.
+  Future<List<(bool, String)>?> labelSpeakers(String transcript, String personName) async {
+    final body = await _post('/api/label-speakers', {
+      'transcript': transcript.length > 20000 ? transcript.substring(0, 20000) : transcript,
+      'person_name': personName,
+    });
+    if (body['reliable'] != true) return null;
+    return [
+      for (final t in (body['turns'] as List? ?? const []))
+        (t['speaker'] == 'user', t['text'] as String),
+    ];
+  }
+
   /// Wakes a sleeping backend (free hosting plans spin down when idle) so the
   /// first AI request doesn't have to wait. Never throws.
   Future<void> warmUp() async {
@@ -283,5 +322,27 @@ class FollowUpAdvice {
         ],
         message: j['message'] as String?,
         warnings: [for (final w in (j['warnings'] as List? ?? const [])) w as String],
+      );
+}
+
+class GiftIdea {
+  final String title;
+  final String why;
+  const GiftIdea(this.title, this.why);
+}
+
+class MeetBrief {
+  final String summary;
+  final List<AskFact> facts;
+  final List<String> questions;
+  const MeetBrief(this.summary, this.facts, this.questions);
+
+  factory MeetBrief.fromJson(Map<String, dynamic> j) => MeetBrief(
+        (j['summary'] as String?) ?? '',
+        [
+          for (final f in (j['facts'] as List? ?? const []))
+            AskFact(f['text'] as String, [for (final r in (f['refs'] as List)) r as String]),
+        ],
+        [for (final q in (j['questions'] as List? ?? const [])) q as String],
       );
 }

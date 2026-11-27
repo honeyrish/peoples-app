@@ -2,14 +2,18 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart' hide Person;
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../data/database.dart';
 import '../data/repositories.dart';
+import '../models/person.dart';
+import '../models/records.dart';
 import 'app_lock.dart';
+import 'daily_briefing.dart';
+import 'home_widget_sync.dart';
 import 'reminder_planner.dart';
 
 /// Notification action ids (handled in the app, see `app.dart`).
@@ -204,12 +208,15 @@ class NotificationService {
     final prefs = await const SettingsRepository().loadPrefs();
     final now = DateTime.now();
 
+    final people = await const PeopleRepository().list();
+    final open = await const CommitmentRepository().open();
+    final dates = await const ImportantDateRepository().all();
     final planned = planReminders(
       now: now,
       prefs: prefs,
-      people: await const PeopleRepository().list(),
-      openCommitments: await const CommitmentRepository().open(),
-      importantDates: await const ImportantDateRepository().all(),
+      people: people,
+      openCommitments: open,
+      importantDates: dates,
     );
     var existing = await reminders.scheduled();
 
@@ -261,14 +268,64 @@ class NotificationService {
       );
     }
 
+    await _scheduleBriefings(prefs, now, mode, people, open, dates);
+    await updateHomeWidget(
+        buildBriefing(day: now, people: people, openCommitments: open, importantDates: dates));
+
     // Cancel OS notifications whose rows vanished (e.g. cascaded deletes).
+    // Briefings have their own id range and no rows.
     final live = {for (final e in await reminders.scheduled()) e.id};
     for (final p in await _plugin.pendingNotificationRequests()) {
-      if (!live.contains(p.id)) await _plugin.cancel(id: p.id);
+      if (p.id < briefingIdBase && !live.contains(p.id)) await _plugin.cancel(id: p.id);
     }
     await reminders.prune(now);
 
     if (diff.toCancel.isNotEmpty || diff.toSchedule.isNotEmpty) remindersChanged.value++;
+  }
+
+  /// Notification ids for the next mornings' briefings (no reminder rows).
+  static const briefingIdBase = 2000000;
+  static const _briefingDays = 3;
+
+  /// Schedules the morning briefing for the next few days with that day's
+  /// items. Rebuilt on every sync, so it stays current as data changes.
+  Future<void> _scheduleBriefings(ReminderPrefs prefs, DateTime now, AndroidScheduleMode mode,
+      List<Person> people, List<Commitment> open, List<ImportantDate> dates) async {
+    final settings = await const SettingsRepository().briefingSettings();
+    for (var i = 0; i < _briefingDays; i++) {
+      await _plugin.cancel(id: briefingIdBase + i);
+    }
+    if (!prefs.enabled || !settings.$1) return;
+    final today = DateTime(now.year, now.month, now.day);
+    var slot = 0;
+    for (var offset = 0; offset <= _briefingDays && slot < _briefingDays; offset++) {
+      final day = today.add(Duration(days: offset));
+      final at = day.add(Duration(minutes: settings.$2));
+      if (!at.isAfter(now)) continue;
+      final note = briefingNotification(
+          buildBriefing(day: day, people: people, openCommitments: open, importantDates: dates));
+      final id = briefingIdBase + slot++;
+      if (note == null) continue;
+      await _plugin.zonedSchedule(
+        id: id,
+        scheduledDate: tz.TZDateTime.from(at, tz.local),
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            'briefing',
+            'Daily briefing',
+            channelDescription: 'A morning summary of who and what needs you today',
+            importance: Importance.defaultImportance,
+            styleInformation: BigTextStyleInformation(note.$2),
+            icon: 'ic_stat_notify',
+            visibility: AppLock.instance.enabled ? NotificationVisibility.secret : null,
+          ),
+        ),
+        androidScheduleMode: mode,
+        title: note.$1,
+        body: note.$2,
+        payload: 'briefing:0',
+      );
+    }
   }
 
   AndroidNotificationDetails _details(PlannedReminder r) {

@@ -75,4 +75,6 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // AppCompat launch theme, required by local_auth on Android 8 and below.
     implementation("androidx.appcompat:appcompat:1.7.1")
+    // Photo-to-note text recognition for Hindi (Devanagari); Latin is built in.
+    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
 }

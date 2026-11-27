@@ -12,9 +12,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/repositories.dart';
 import '../services/ai_api.dart' show backendUrlProblem;
 import '../services/app_lock.dart';
+import '../services/appearance.dart';
 import '../services/availability.dart';
 import '../services/backup.dart';
 import '../services/backup_crypto.dart';
+import '../services/call_history.dart';
 import '../services/follow_up.dart';
 import '../services/notifications.dart';
 import '../services/reminder_planner.dart';
@@ -47,6 +49,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   ReminderPrefs _prefs = SettingsRepository.prefs;
   bool? _permission;
   bool? _exactAllowed;
+  (bool, int) _briefing = (true, 8 * 60);
+  String _voiceLanguage = '';
+  bool _callsOn = false;
+  bool _callsAuto = true;
 
   // Permissions can change in Android settings while we are away.
   late final AppLifecycleListener _lifecycle = AppLifecycleListener(onResume: _load);
@@ -65,11 +71,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final prefs = await _repo.loadPrefs();
     final permission = await NotificationService.instance.permissionGranted();
     final exactAllowed = await NotificationService.instance.canScheduleExact();
+    final briefing = await _repo.briefingSettings();
+    final voice = await _repo.get('voice_language') ?? '';
+    final callsOn = await CallHistory.enabled();
+    final callsAuto = await CallHistory.autoMarkContacted();
     if (mounted) {
       setState(() {
         _prefs = prefs;
         _permission = permission;
         _exactAllowed = exactAllowed;
+        _briefing = briefing;
+        _voiceLanguage = voice;
+        _callsOn = callsOn;
+        _callsAuto = callsAuto;
       });
     }
   }
@@ -379,6 +393,124 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: const Text('Battery settings and phone-specific tips'),
             onTap: _showDeliveryHelp,
           ),
+          const Divider(height: 32),
+          Text('Daily briefing', style: theme.textTheme.titleMedium),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.wb_sunny_outlined),
+            title: const Text('Morning briefing notification'),
+            subtitle: const Text("Who and what needs you today"),
+            value: _briefing.$1,
+            onChanged: (v) async {
+              await _repo.setBriefing(enabled: v);
+              setState(() => _briefing = (v, _briefing.$2));
+              await NotificationService.instance.refreshAll();
+            },
+          ),
+          if (_briefing.$1)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.schedule),
+              title: const Text('Briefing time'),
+              subtitle: Text(_fmt(_briefing.$2)),
+              onTap: () => _pickMinutes(_briefing.$2, (m) async {
+                await _repo.setBriefing(minutes: m);
+                setState(() => _briefing = (_briefing.$1, m));
+                await NotificationService.instance.refreshAll();
+              }),
+            ),
+          const Divider(height: 32),
+          Text('Appearance', style: theme.textTheme.titleMedium),
+          ValueListenableBuilder(
+            valueListenable: Appearance.notifier,
+            builder: (context, a, _) => Column(children: [
+              const SizedBox(height: 8),
+              SegmentedButton<ThemeMode>(
+                segments: const [
+                  ButtonSegment(value: ThemeMode.system, label: Text('System'),
+                      icon: Icon(Icons.brightness_auto)),
+                  ButtonSegment(value: ThemeMode.light, label: Text('Light'),
+                      icon: Icon(Icons.light_mode)),
+                  ButtonSegment(value: ThemeMode.dark, label: Text('Dark'),
+                      icon: Icon(Icons.dark_mode)),
+                ],
+                selected: {a.$1},
+                onSelectionChanged: (s) => Appearance.setMode(s.first),
+              ),
+              const SizedBox(height: 12),
+              Wrap(spacing: 12, children: [
+                for (final e in Appearance.accents.entries)
+                  Tooltip(
+                    message: e.key,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () => Appearance.setAccent(e.key),
+                      child: CircleAvatar(
+                        radius: 18,
+                        backgroundColor: e.value,
+                        child: a.$2 == e.key
+                            ? const Icon(Icons.check, color: Colors.white, size: 20)
+                            : null,
+                      ),
+                    ),
+                  ),
+              ]),
+            ]),
+          ),
+          const Divider(height: 32),
+          Text('Voice & language', style: theme.textTheme.titleMedium),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.translate),
+            title: const Text('Voice notes and calls are in'),
+            subtitle: const Text('Notes can be typed in English, Hindi or Hinglish'),
+            trailing: DropdownButton<String>(
+              value: _voiceLanguage,
+              items: const [
+                DropdownMenuItem(value: '', child: Text('Auto-detect')),
+                DropdownMenuItem(value: 'en', child: Text('English')),
+                DropdownMenuItem(value: 'hi', child: Text('Hindi')),
+              ],
+              onChanged: (v) async {
+                await _repo.set('voice_language', v ?? '');
+                setState(() => _voiceLanguage = v ?? '');
+              },
+            ),
+          ),
+          if (CallHistory.supported) ...[
+            const Divider(height: 32),
+            Text('Phone calls', style: theme.textTheme.titleMedium),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.call_outlined),
+              title: const Text('Notice calls with your people'),
+              subtitle: const Text('Reads your call history on this phone (nothing is uploaded) '
+                  'to show recent calls on Home'),
+              value: _callsOn,
+              onChanged: (v) async {
+                final ok = await CallHistory.setEnabled(v);
+                if (!context.mounted) return;
+                if (!ok) {
+                  showSnack(context, 'Call history permission was not given.');
+                  return;
+                }
+                setState(() => _callsOn = v);
+                if (v) await CallHistory.syncContacted();
+              },
+            ),
+            if (_callsOn)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.check_circle_outline),
+                title: const Text('Count calls as "contacted"'),
+                subtitle: const Text('Calls of 20 seconds or more update the last-contacted date'),
+                value: _callsAuto,
+                onChanged: (v) async {
+                  await CallHistory.setAutoMarkContacted(v);
+                  setState(() => _callsAuto = v);
+                },
+              ),
+          ],
           const Divider(height: 32),
           Text('Follow-up defaults', style: theme.textTheme.titleMedium),
           ListTile(

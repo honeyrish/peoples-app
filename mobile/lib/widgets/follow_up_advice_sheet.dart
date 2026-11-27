@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/repositories.dart';
@@ -6,6 +5,7 @@ import '../models/person.dart';
 import '../services/ai_api.dart';
 import '../services/follow_up_advice.dart';
 import 'common.dart';
+import 'send_message.dart';
 
 /// Asks the AI when to reach out to [person] next and what to bring up.
 /// Nothing changes until the user taps "Use this date".
@@ -120,16 +120,12 @@ class _AdviceSheetState extends State<_AdviceSheet> {
                   Text('Draft message (AI-written)', style: theme.textTheme.titleSmall),
                   const SizedBox(height: 4),
                   Card(
-                    child: ListTile(
-                      title: Text(advice.message!),
-                      trailing: IconButton(
-                        tooltip: 'Copy',
-                        icon: const Icon(Icons.copy),
-                        onPressed: () async {
-                          await Clipboard.setData(ClipboardData(text: advice.message!));
-                          if (context.mounted) showSnack(context, 'Message copied.');
-                        },
-                      ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(advice.message!),
+                        SendMessageButtons(person: widget.person, text: advice.message!),
+                      ]),
                     ),
                   ),
                 ],

@@ -26,6 +26,14 @@ class CallRecordingButton extends StatefulWidget {
   static String label(String personName, String transcript) =>
       'Phone call with $personName (automatic transcript, speakers not labelled): $transcript';
 
+  /// With best-guess speaker turns: "You: ..." / "Priya: ..." lines.
+  static String labelled(String personName, List<(bool, String)> turns) {
+    final first = personName.split(' ').first;
+    final lines = [for (final (isUser, text) in turns) '${isUser ? 'You' : first}: $text'];
+    return "Phone call with $personName (automatic transcript; speaker labels are the AI's "
+        'best guess):\n${lines.join('\n')}';
+  }
+
   @override
   State<CallRecordingButton> createState() => _CallRecordingButtonState();
 }
@@ -54,10 +62,21 @@ class _CallRecordingButtonState extends State<CallRecordingButton> {
         audio: bytes,
         filename: 'call.$ext',
         hint: await contactNameHint(widget.personName),
+        language: await voiceLanguage(),
         timeout: const Duration(minutes: 5),
       );
       if (text.trim().isEmpty) throw ApiException('No speech was found in that recording.');
-      widget.onText(CallRecordingButton.label(widget.personName, text.trim()));
+      // Who said what matters for promises; fall back to the plain transcript
+      // if labelling fails or isn't faithful.
+      List<(bool, String)>? turns;
+      try {
+        turns = await AiApi().labelSpeakers(text.trim(), widget.personName);
+      } on ApiException {
+        turns = null;
+      }
+      widget.onText(turns == null || turns.isEmpty
+          ? CallRecordingButton.label(widget.personName, text.trim())
+          : CallRecordingButton.labelled(widget.personName, turns));
     } on ApiException catch (e) {
       if (mounted) showSnack(context, e.message);
     } catch (e) {

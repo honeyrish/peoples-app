@@ -8,6 +8,13 @@ import '../data/repositories.dart';
 import '../services/ai_api.dart';
 import 'common.dart';
 
+/// Speech language from Settings: null lets the model detect it (works for
+/// English, Hindi and mixed speech); 'en' or 'hi' forces one.
+Future<String?> voiceLanguage() async {
+  final v = await const SettingsRepository().get('voice_language');
+  return (v == 'en' || v == 'hi') ? v : null;
+}
+
 /// Contact names for the speech model, so it spells them the way the user
 /// does. [personName] comes first.
 Future<String> contactNameHint(String? personName) async {
@@ -120,6 +127,7 @@ class _VoiceNoteButtonState extends State<VoiceNoteButton> {
         audio: bytes,
         filename: 'note.m4a',
         hint: await contactNameHint(widget.personName),
+        language: await voiceLanguage(),
       );
       if (text.trim().isEmpty) throw ApiException('No speech was detected. Try again.');
       widget.onText(text.trim());

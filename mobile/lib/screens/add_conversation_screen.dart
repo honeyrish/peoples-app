@@ -7,6 +7,7 @@ import '../services/ai_api.dart';
 import '../widgets/common.dart';
 import '../widgets/quick_dialogs.dart';
 import '../widgets/call_recording_button.dart';
+import '../widgets/scan_photo_button.dart';
 import '../widgets/voice_note_button.dart';
 import 'ai_review_screen.dart';
 
@@ -133,6 +134,14 @@ class _AddConversationScreenState extends State<AddConversationScreen> {
               },
             ),
           if (!_busy) ...[
+            const SizedBox(height: 8),
+            ScanPhotoButton(
+              onText: (text) {
+                final current = _note.text.trimRight();
+                _note.text = current.isEmpty ? text : '$current\n\n$text';
+                _note.selection = TextSelection.collapsed(offset: _note.text.length);
+              },
+            ),
             const SizedBox(height: 8),
             CallRecordingButton(
               personName: widget.person.name,

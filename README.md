@@ -31,6 +31,8 @@ copy .env.example .env        # pick AI_PROVIDER and set its key (see below)
 
 `POST /api/suggest-follow-up`: suggests when to contact one person next, why, and what to bring up. Every talking point cites the records it came from.
 
+`POST /api/brief`, `/api/ideas`, `/api/briefing`, `/api/label-speakers`: the meeting brief, gift ideas, the briefing summary and call speaker labels. Each one is checked against the records it was sent.
+
 `POST /api/ask`: answers a question using only the records sent. Every fact cites its refs.
 ```json
 { "question": "Who is learning Kotlin?", "today": "2026-11-26",
@@ -60,4 +62,12 @@ Plain HTTP is allowed in **debug builds only** (`android/app/src/debug/AndroidMa
 - **AI follow-up suggestions:** on a person's profile, tap "Suggest with AI". It proposes when to get in touch, explains why, lists things to bring up (each from your own records) and drafts a message. "Use this date" sets the next follow-up, fitted to your availability.
 - **App lock:** Settings → App lock. Unlock with fingerprint, face or the phone's screen lock. It needs a screen lock set up on the phone.
 - **Voice notes:** on the note screen, tap "Record a voice note". The recording is transcribed by the backend (Groq Whisper, needs `GROQ_API_KEY`) into the note box for you to review, then deleted.
+- **Daily briefing:** each morning (Settings → Daily briefing), a notification lists who and what needs you today. Tap it, or "Your day" on Home, for the list and an optional AI summary.
+- **Relationship health:** coloured rings on people (green: in touch, amber: drifting, red: needs attention), a score on profiles, and a "Needs attention" list on Home.
+- **Before you meet / Gift & plan ideas:** buttons on a profile. The AI uses only your saved records.
+- **Your month:** a recap of promises kept, people contacted, reconnections and your weekly streak, shareable as an image (it contains no names).
+- **Calls & contacts:** "Import from contacts" on the People tab. Settings → Phone calls (optional) reads your call history on the phone to show recent calls with your people on Home and count them as contact. Imported call recordings get best-guess "You:" and name labels.
+- **Photo to note:** "Scan a photo or screenshot" on the note screen reads the text on the phone (ML Kit, English and Hindi), then "Analyze with AI" picks out the details.
+- **Send drafts:** AI-drafted messages have WhatsApp and SMS buttons that open the chat with the text filled in.
+- **Languages, themes and widget:** notes and voice in English, Hindi or Hinglish; light, dark or system theme with five accent colours; a home-screen widget showing today's items (only a count while app lock is on).
 - **iOS:** the `ios/` project and notification setup are included, but building and testing them needs a Mac with Xcode (`flutter build ios`). They're untested.

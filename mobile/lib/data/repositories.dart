@@ -471,6 +471,11 @@ class FollowUpEventRepository {
         where: 'person_id = ?', whereArgs: [personId], orderBy: 'occurred_at DESC');
     return rows.map(FollowUpEvent.fromMap).toList();
   }
+
+  Future<List<FollowUpEvent>> all() async {
+    final rows = await (await _db).query('follow_up_event', orderBy: 'occurred_at DESC');
+    return rows.map(FollowUpEvent.fromMap).toList();
+  }
 }
 
 /// Rows of the `reminder` table; each row id is also the OS notification id.
@@ -558,6 +563,20 @@ class SettingsRepository {
 
   /// Cached copy of the reminder preferences; loaded at startup by [loadPrefs].
   static ReminderPrefs prefs = const ReminderPrefs();
+
+  static const _briefingEnabled = 'briefing_enabled';
+  static const _briefingMinutes = 'briefing_minutes';
+
+  /// (enabled, minutes after midnight). Default: on, at 08:00.
+  Future<(bool, int)> briefingSettings() async => (
+        (await get(_briefingEnabled)) != 'false',
+        int.tryParse(await get(_briefingMinutes) ?? '') ?? 8 * 60,
+      );
+
+  Future<void> setBriefing({bool? enabled, int? minutes}) async {
+    if (enabled != null) await set(_briefingEnabled, enabled.toString());
+    if (minutes != null) await set(_briefingMinutes, minutes.toString());
+  }
 
   static const _askHistory = 'ask_history';
 

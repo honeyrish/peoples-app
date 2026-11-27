@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/repositories.dart';
 import '../models/person.dart';
+import '../services/insights_local.dart';
 import '../widgets/common.dart';
+import 'import_contacts_screen.dart';
 import 'person_form_screen.dart';
 import 'person_profile_screen.dart';
 
@@ -27,12 +29,19 @@ class _PeopleListScreenState extends State<PeopleListScreen> with RefreshOnDataC
   bool _sortByFollowUp = false;
   late Future<List<Person>> _future;
   List<String> _categories = personCategories;
+  Set<int> _overdue = const {};
 
   @override
   void reload() {
     setState(() {
       _future = const PeopleRepository()
           .list(query: _query, category: _category, sortByFollowUp: _sortByFollowUp);
+    });
+    final now = DateTime.now();
+    const CommitmentRepository().open().then((open) {
+      if (mounted) {
+        setState(() => _overdue = {for (final c in open) if (c.isOverdue(now)) c.personId});
+      }
     });
     // Include custom categories people actually use.
     const PeopleRepository().categories().then((c) {
@@ -49,6 +58,12 @@ class _PeopleListScreenState extends State<PeopleListScreen> with RefreshOnDataC
       appBar: AppBar(
         title: const Text('People'),
         actions: [
+          IconButton(
+            tooltip: 'Import from contacts',
+            icon: const Icon(Icons.contacts_outlined),
+            onPressed: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => const ImportContactsScreen())),
+          ),
           PopupMenuButton<bool>(
             icon: const Icon(Icons.sort),
             initialValue: _sortByFollowUp,
@@ -132,10 +147,12 @@ class _PeopleListScreenState extends State<PeopleListScreen> with RefreshOnDataC
                       if (p.lastContactedAt != null) 'Last: ${relativeDay(p.lastContactedAt!)}',
                       if (p.nextFollowUpAt != null) 'Next: ${relativeDay(p.nextFollowUpAt!)}',
                     ];
+                    final health =
+                        relationshipHealth(p, now, hasOverduePromise: _overdue.contains(p.id));
                     return ListTile(
-                      leading: PersonAvatar(p),
+                      leading: PersonAvatar(p, health: health),
                       title: Text(p.name),
-                      subtitle: details.isEmpty ? null : Text(details.join(' · ')),
+                      subtitle: Text([health.label, ...details].join(' · ')),
                       trailing: due
                           ? Icon(Icons.notifications_active,
                               color: Theme.of(context).colorScheme.tertiary,

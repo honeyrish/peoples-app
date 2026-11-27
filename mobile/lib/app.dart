@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data/repositories.dart';
 import 'models/records.dart';
+import 'screens/briefing_screen.dart';
 import 'screens/commitment_form_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/people_list_screen.dart';
@@ -11,6 +12,8 @@ import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/ai_api.dart';
 import 'services/app_lock.dart';
+import 'services/call_history.dart';
+import 'services/appearance.dart';
 import 'services/notifications.dart';
 import 'widgets/lock_screen.dart';
 
@@ -26,6 +29,10 @@ Future<void> handleNotificationResponse(String? payload, String? action) async {
   final parsed = parsePayload(payload);
   if (parsed == null) return;
   final (kind, id) = parsed;
+  if (kind == 'briefing') {
+    navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => const BriefingScreen()));
+    return;
+  }
   final now = DateTime.now();
   final nav = navigatorKey.currentState;
 
@@ -66,7 +73,13 @@ class PeoplesApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF3F6E8C);
+    return ValueListenableBuilder(
+      valueListenable: Appearance.notifier,
+      builder: (context, prefs, _) => _app(prefs.$1, Appearance.accents[prefs.$2]!),
+    );
+  }
+
+  Widget _app(ThemeMode mode, Color seed) {
     return MaterialApp(
       navigatorKey: navigatorKey,
       scaffoldMessengerKey: scaffoldMessengerKey,
@@ -75,6 +88,7 @@ class PeoplesApp extends StatelessWidget {
       theme: ThemeData(colorSchemeSeed: seed, useMaterial3: true),
       darkTheme: ThemeData(
           colorSchemeSeed: seed, brightness: Brightness.dark, useMaterial3: true),
+      themeMode: mode,
       home: const HomeShell(),
       // The lock screen sits above the navigator, covering every page/dialog.
       builder: (context, child) => ListenableBuilder(
@@ -107,6 +121,7 @@ class _HomeShellState extends State<HomeShell> {
       AppLock.instance.onResumed();
       NotificationService.instance.refreshAll();
       AiApi().warmUp();
+      CallHistory.syncContacted();
     },
   );
 

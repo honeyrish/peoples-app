@@ -5,6 +5,15 @@ from pydantic import ValidationError
 
 from app.schemas import AskRequest, ExtractRequest, SuggestRequest
 from app.services.advisor import ground_suggestion
+from app.services.insights import (
+    BriefingRequest,
+    PersonRecordsRequest,
+    SpeakerRequest,
+    check_turns,
+    ground_brief,
+    ground_briefing,
+    ground_ideas,
+)
 from app.services.assistant import ground_answer
 from app.config import TEXT_BODY_LIMIT
 from app.services.claude import AIServiceError
@@ -153,3 +162,68 @@ def transcribe():
     except AIServiceError as e:
         return _error(str(e), e.status)
     return jsonify({"text": text[: cfg.max_note_chars]})
+
+
+def _parse(model):
+    """Parses the JSON body into [model]; returns (request, None) or (None, error)."""
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return None, _error("Request body must be a JSON object.", 400)
+    try:
+        req = model.model_validate(body)
+    except ValidationError as e:
+        return None, _error("Invalid request.", 400,
+                            details=e.errors(include_url=False, include_context=False))
+    records = getattr(req, "records", None)
+    if records is not None:
+        refs = [r.ref for r in records]
+        if len(refs) != len(set(refs)):
+            return None, _error("Record refs must be unique.", 400)
+    return req, None
+
+
+def _insight(method, req):
+    try:
+        return getattr(current_app.config["INSIGHTS"], method)(req), None
+    except AIServiceError as e:
+        return None, _error(str(e), e.status)
+
+
+@api.post("/brief")
+def brief():
+    """"Before you meet": a short refresher on one person."""
+    req, err = _parse(PersonRecordsRequest)
+    if err:
+        return err
+    raw, err = _insight("brief", req)
+    return err or jsonify(ground_brief(raw, req).model_dump(mode="json"))
+
+
+@api.post("/ideas")
+def ideas():
+    """Gift or plan ideas for one person, based on their records."""
+    req, err = _parse(PersonRecordsRequest)
+    if err:
+        return err
+    raw, err = _insight("ideas", req)
+    return err or jsonify(ground_ideas(raw, req).model_dump(mode="json"))
+
+
+@api.post("/briefing")
+def briefing():
+    """The morning briefing summary from today's items."""
+    req, err = _parse(BriefingRequest)
+    if err:
+        return err
+    raw, err = _insight("briefing", req)
+    return err or jsonify(ground_briefing(raw, req).model_dump(mode="json"))
+
+
+@api.post("/label-speakers")
+def label_speakers():
+    """Best-guess "You:" / "<person>:" labels for a call transcript."""
+    req, err = _parse(SpeakerRequest)
+    if err:
+        return err
+    raw, err = _insight("speakers", req)
+    return err or jsonify(check_turns(raw, req.transcript).model_dump(mode="json"))

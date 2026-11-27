@@ -5,6 +5,8 @@ import 'data/database.dart';
 import 'data/repositories.dart';
 import 'services/ai_api.dart';
 import 'services/app_lock.dart';
+import 'services/call_history.dart';
+import 'services/appearance.dart';
 import 'services/notifications.dart';
 
 Future<void> main() async {
@@ -15,10 +17,12 @@ Future<void> main() async {
   final notifications = NotificationService.instance;
   notifications.onResponse = handleNotificationResponse;
   await notifications.init();
+  await Appearance.load();
   await AppLock.instance.init(); // locks at startup when enabled
 
   runApp(const PeoplesApp());
   AiApi().warmUp(); // a hosted backend may be asleep; wake it in the background
+  CallHistory.syncContacted(); // calls since last time count as contact (opt-in)
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     await notifications.handleLaunchNotification();
     await notifications.requestPermissionOnce();

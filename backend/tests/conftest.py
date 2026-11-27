@@ -9,6 +9,7 @@ from app import create_app  # noqa: E402
 from app.config import Config  # noqa: E402
 from app.services.advisor import FakeAdvisor  # noqa: E402
 from app.services.assistant import FakeAssistant  # noqa: E402
+from app.services.insights import FakeInsights  # noqa: E402
 from app.services.extractor import FakeExtractor  # noqa: E402
 
 RAHUL_RAW = {
@@ -31,7 +32,7 @@ RAHUL_RAW = {
 
 @pytest.fixture
 def make_client():
-    def _make(result=RAHUL_RAW, token="", answer=None, suggestion=None):
+    def _make(result=RAHUL_RAW, token="", answer=None, suggestion=None, insights=None):
         fake = FakeExtractor(result)
         assistant = FakeAssistant(answer if answer is not None else
                                   {"answer": "", "facts": [], "suggestions": []})
@@ -39,11 +40,13 @@ def make_client():
                          extractor=fake, assistant=assistant,
                          advisor=FakeAdvisor(suggestion if suggestion is not None else {
                              "suggested_date": None, "reason": "", "talking_points": [],
-                             "message": None}))
+                             "message": None}),
+                         insights=FakeInsights(insights))
         app.testing = True
         client = app.test_client()
         client.assistant = assistant  # for assertions
         client.advisor = app.config["ADVISOR"]
+        client.insights = app.config["INSIGHTS"]
         return client, fake
 
     return _make

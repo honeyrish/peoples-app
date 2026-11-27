@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../data/database.dart';
 import '../models/person.dart';
+import '../services/insights_local.dart';
 
 /// Re-runs [reload] whenever any repository writes data.
 mixin RefreshOnDataChange<T extends StatefulWidget> on State<T> {
@@ -61,26 +62,46 @@ String relativeDay(DateTime d, {DateTime? now}) {
   return formatDate(d);
 }
 
+/// Colour for a relationship-health level (green / amber / red).
+Color healthColor(HealthLevel level, ColorScheme scheme) => switch (level) {
+      HealthLevel.good => const Color(0xFF2E9E5B),
+      HealthLevel.fading => const Color(0xFFE0A000),
+      HealthLevel.attention => const Color(0xFFD64545),
+      HealthLevel.unknown => scheme.outlineVariant,
+    };
+
 class PersonAvatar extends StatelessWidget {
   final Person person;
   final double radius;
-  const PersonAvatar(this.person, {super.key, this.radius = 20});
+
+  /// When set, a coloured ring shows how in-touch you are.
+  final Health? health;
+  const PersonAvatar(this.person, {super.key, this.radius = 20, this.health});
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final photo = person.profileImagePath;
-    if (photo != null && File(photo).existsSync()) {
-      return CircleAvatar(
-        radius: radius,
-        backgroundImage: FileImage(File(photo)),
-      );
-    }
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: scheme.primaryContainer,
-      foregroundColor: scheme.onPrimaryContainer,
-      child: Text(person.initials, style: TextStyle(fontSize: radius * 0.8)),
+    final Widget avatar = photo != null && File(photo).existsSync()
+        ? CircleAvatar(radius: radius, backgroundImage: FileImage(File(photo)))
+        : CircleAvatar(
+            radius: radius,
+            backgroundColor: scheme.primaryContainer,
+            foregroundColor: scheme.onPrimaryContainer,
+            child: Text(person.initials, style: TextStyle(fontSize: radius * 0.8)),
+          );
+    final h = health;
+    if (h == null) return avatar;
+    return Semantics(
+      label: 'Relationship: ${h.label}',
+      child: Container(
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: healthColor(h.level, scheme), width: radius > 30 ? 4 : 3),
+        ),
+        child: avatar,
+      ),
     );
   }
 }
