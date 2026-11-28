@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -165,7 +164,7 @@ class _PersonProfileScreenState extends State<PersonProfileScreen> with RefreshO
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
-        systemOverlayStyle: SystemUiOverlayStyle.light,
+        systemOverlayStyle: heroBars(context),
         actions: [
           IconButton(
             icon: const Icon(Icons.edit_rounded),

@@ -192,7 +192,7 @@ class _HomeScreenState extends State<HomeScreen> with RefreshOnDataChange {
     final today = DateFormat('EEEE, d MMMM').format(DateTime.now());
     final dueCount = d.followUps.length + d.overdue.length;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: heroBars(context),
       child: Container(
         decoration: BoxDecoration(
           gradient: brandGradient(theme.colorScheme),

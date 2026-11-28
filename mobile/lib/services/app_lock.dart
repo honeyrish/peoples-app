@@ -85,7 +85,11 @@ class AppLock extends ChangeNotifier {
         localizedReason: reason,
         // Allow the phone's PIN/pattern/password as well as biometrics.
         biometricOnly: false,
-        persistAcrossBackgrounding: true,
+        // Not "sticky": on Android 9 and older the PIN/pattern screen is a
+        // separate system screen, and a sticky prompt restarts itself when
+        // that screen returns, throwing away the successful unlock (an endless
+        // loop). If you do leave mid-prompt, the lock screen asks again.
+        persistAcrossBackgrounding: false,
       );
       return ok ? UnlockResult.unlocked : UnlockResult.cancelled;
     } on LocalAuthException catch (e) {

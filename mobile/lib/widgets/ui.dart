@@ -1,7 +1,23 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Shared building blocks for the app's look: gradient hero headers, soft
 /// panels, tinted icon badges, stat tiles and friendly empty states.
+
+/// System bars for screens with a gradient header: a transparent status bar
+/// with white icons, and navigation-bar icons that suit the screen bottom
+/// ([gradientBottom]: the gradient reaches the bottom too, as in the tour).
+/// Plain `SystemUiOverlayStyle.light` tints the bars on Android 9 and older.
+SystemUiOverlayStyle heroBars(BuildContext context, {bool gradientBottom = false}) {
+  final darkBottom = gradientBottom || Theme.of(context).brightness == Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: const Color(0x00000000),
+    statusBarIconBrightness: Brightness.light,
+    statusBarBrightness: Brightness.dark,
+    systemNavigationBarColor: const Color(0x00000000),
+    systemNavigationBarIconBrightness: darkBottom ? Brightness.light : Brightness.dark,
+  );
+}
 
 /// The accent gradient used for hero headers and highlights.
 LinearGradient brandGradient(ColorScheme scheme) {

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The app's visual language: Poppins for headings, soft tinted surfaces,
@@ -50,6 +51,14 @@ ThemeData buildTheme(Color seed, Brightness brightness) {
       elevation: 0,
       centerTitle: false,
       titleTextStyle: text.headlineSmall?.copyWith(color: scheme.onSurface),
+      // Transparent status bar on every Android version (9 and older tint it).
+      systemOverlayStyle: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+        statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+      ),
     ),
     cardTheme: CardThemeData(
       color: scheme.surfaceContainerLowest,

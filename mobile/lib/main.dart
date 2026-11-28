@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
@@ -11,6 +12,14 @@ import 'services/notifications.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Draw behind transparent system bars on every Android version (Android 9
+  // and older otherwise tint the status bar and paint a black navigation bar).
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Color(0x00000000),
+    systemNavigationBarColor: Color(0x00000000),
+    systemNavigationBarContrastEnforced: false,
+  ));
   await AppDatabase.instance.db; // open + migrate before first frame
   await const SettingsRepository().loadPrefs();
 

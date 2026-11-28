@@ -85,7 +85,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         if (!didPop) _finish();
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light,
+        value: heroBars(context, gradientBottom: true),
         child: Scaffold(
           body: Container(
             decoration: BoxDecoration(
