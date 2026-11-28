@@ -78,7 +78,8 @@ class _NetworkScreenState extends State<NetworkScreen> with RefreshOnDataChange 
               child: Text('Pinch to zoom. Tap someone to open their profile.',
                   style: Theme.of(context).textTheme.bodySmall),
             ),
-            SectionTitle('All connections', subtitle: '${d.links.length} links'),
+            SectionTitle('All connections',
+                subtitle: d.links.length == 1 ? '1 link' : '${d.links.length} links'),
             Panel(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Column(children: [
@@ -163,9 +164,11 @@ class _Map extends StatelessWidget {
                       MaterialPageRoute(builder: (_) => PersonProfileScreen(personId: p.id!))),
                   child: Column(children: [
                     DecoratedBox(
+                      // Opaque, so the lines stop at the edge of the photo.
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        border: Border.all(color: scheme.surface, width: 3),
+                        color: scheme.surfaceContainerLowest,
+                        border: Border.all(color: scheme.surfaceContainerLowest, width: 3),
                       ),
                       child: PersonAvatar(p, radius: _node / 2 - 3),
                     ),
