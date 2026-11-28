@@ -40,6 +40,34 @@ class AppDatabase {
       // Per-date reminder lead time in days (otherwise: the Settings default).
       'ALTER TABLE important_date ADD COLUMN remind_days_before INTEGER',
     ],
+    // v3 -> v4
+    [
+      // Who knows whom.
+      '''
+      CREATE TABLE person_link (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        person_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+        other_person_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+        label TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )''',
+      'CREATE INDEX idx_person_link_person ON person_link(person_id)',
+      'CREATE INDEX idx_person_link_other ON person_link(other_person_id)',
+      // Notes waiting for the AI (offline, or not yet reviewed).
+      '''
+      CREATE TABLE pending_note (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        person_id INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+        title TEXT,
+        raw_note TEXT NOT NULL,
+        conversation_date TEXT NOT NULL,
+        audio_path TEXT,
+        status TEXT NOT NULL DEFAULT 'waiting',
+        result_json TEXT,
+        error TEXT,
+        created_at TEXT NOT NULL
+      )''',
+    ],
   ];
 
   static int get version => 1 + migrations.length;

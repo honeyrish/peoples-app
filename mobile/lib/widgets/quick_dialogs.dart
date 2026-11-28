@@ -4,11 +4,18 @@ import '../data/repositories.dart';
 import '../models/person.dart';
 import '../models/records.dart';
 import '../screens/commitment_form_screen.dart';
+import '../services/recent_people.dart';
 import 'common.dart';
 
 /// Bottom sheet that lets the user pick a person. Returns null if dismissed.
-Future<Person?> pickPerson(BuildContext context) async {
-  final people = await const PeopleRepository().list();
+Future<Person?> pickPerson(BuildContext context, {String title = 'Choose a person'}) async {
+  final all = await const PeopleRepository().list();
+  // The people you picked most recently come first.
+  final recent = await RecentPeople.ids();
+  final people = [
+    for (final id in recent) ...all.where((p) => p.id == id),
+    ...all.where((p) => !recent.contains(p.id)),
+  ];
   if (!context.mounted) return null;
   if (people.isEmpty) {
     showSnack(context, 'Add a person first.');
@@ -23,12 +30,14 @@ Future<Person?> pickPerson(BuildContext context) async {
       builder: (ctx, controller) => ListView(
         controller: controller,
         children: [
-          const ListTile(title: Text('Choose a person')),
+          ListTile(title: Text(title)),
           for (final p in people)
             ListTile(
               leading: PersonAvatar(p),
               title: Text(p.name),
-              subtitle: p.category == null ? null : Text(p.category!),
+              subtitle: recent.contains(p.id)
+                  ? Text(p.category == null ? 'Recent' : 'Recent · ${p.category}')
+                  : (p.category == null ? null : Text(p.category!)),
               onTap: () => Navigator.pop(ctx, p),
             ),
         ],

@@ -37,7 +37,15 @@ class VoiceNoteButton extends StatefulWidget {
   /// Spelled first in the hint so this person's name comes out right.
   final String? personName;
 
-  const VoiceNoteButton({super.key, required this.onText, this.personName});
+  /// Called with the recording when there's no connection, so it can be
+  /// kept and transcribed later. The file is deleted after this returns.
+  final Future<void> Function(String audioPath)? onOffline;
+
+  /// Start recording as soon as the button appears (after-call note, quick tile).
+  final bool autoStart;
+
+  const VoiceNoteButton(
+      {super.key, required this.onText, this.personName, this.onOffline, this.autoStart = false});
 
   /// Long notes are fine, but cap runaway recordings.
   static const maxDuration = Duration(minutes: 5);
@@ -71,6 +79,12 @@ class _VoiceNoteButtonState extends State<VoiceNoteButton> {
   String? _path;
   StreamSubscription<Amplitude>? _levels;
   final _readings = <double>[];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoStart) WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+  }
 
   @override
   void dispose() {
@@ -132,7 +146,11 @@ class _VoiceNoteButtonState extends State<VoiceNoteButton> {
       if (text.trim().isEmpty) throw ApiException('No speech was detected. Try again.');
       widget.onText(text.trim());
     } on ApiException catch (e) {
-      if (mounted) showSnack(context, e.message);
+      if (e.offline && path != null && widget.onOffline != null) {
+        await widget.onOffline!(path);
+      } else if (mounted) {
+        showSnack(context, e.message);
+      }
     } finally {
       await _delete(path);
       if (mounted) setState(() => _phase = _Phase.idle);

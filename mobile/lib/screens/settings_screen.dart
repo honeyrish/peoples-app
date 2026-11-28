@@ -16,7 +16,9 @@ import '../services/appearance.dart';
 import '../services/availability.dart';
 import '../services/backup.dart';
 import '../services/backup_crypto.dart';
+import '../services/calendar_meetings.dart';
 import '../services/call_history.dart';
+import '../services/incoming.dart' show AfterCallNotes;
 import '../services/follow_up.dart';
 import '../services/notifications.dart';
 import '../services/reminder_planner.dart';
@@ -57,6 +59,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _callsOn = false;
   bool _callsAuto = true;
   bool _tipsOn = true;
+  bool _afterCallOn = false;
+  bool _calendarOn = false;
 
   // Permissions can change in Android settings while we are away.
   late final AppLifecycleListener _lifecycle = AppLifecycleListener(onResume: _load);
@@ -80,6 +84,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final callsOn = await CallHistory.enabled();
     final callsAuto = await CallHistory.autoMarkContacted();
     final tipsOn = await Tips.enabled();
+    final afterCall = await AfterCallNotes.enabled();
+    final calendar = await CalendarMeetings.enabled();
     if (mounted) {
       setState(() {
         _prefs = prefs;
@@ -90,6 +96,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _callsOn = callsOn;
         _callsAuto = callsAuto;
         _tipsOn = tipsOn;
+        _afterCallOn = afterCall;
+        _calendarOn = calendar;
       });
     }
   }
@@ -377,6 +385,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.card_giftcard_rounded),
+            title: const Text('A week ahead for birthdays'),
+            subtitle: const Text('An extra reminder 7 days before birthdays and anniversaries, '
+                'with gift ideas'),
+            value: _prefs.weekAheadGifts,
+            onChanged: _prefs.enabled
+                ? (v) => _updatePrefs(_prefs.copyWith(weekAheadGifts: v))
+                : null,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.waving_hand_outlined),
+            title: const Text('"How did it go?" check-ins'),
+            subtitle: const Text('The day after an interview, exam, trip, hospital visit or move, '
+                'with a message ready to send'),
+            value: _prefs.checkIns,
+            onChanged: _prefs.enabled ? (v) => _updatePrefs(_prefs.copyWith(checkIns: v)) : null,
+          ),
+          if (CalendarMeetings.supported)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.event_available_outlined),
+              title: const Text('Meeting briefs'),
+              subtitle: const Text('30 minutes before a calendar event with someone you track, '
+                  'a reminder of what you last talked about. Reads your calendar on this phone only.'),
+              value: _calendarOn,
+              onChanged: _prefs.enabled
+                  ? (v) async {
+                      final ok = await CalendarMeetings.setEnabled(v);
+                      if (!context.mounted) return;
+                      if (!ok) {
+                        showSnack(context, 'Calendar permission was not given.');
+                        return;
+                      }
+                      setState(() => _calendarOn = v);
+                      await NotificationService.instance.refreshAll();
+                    }
+                  : null,
+            ),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
@@ -554,6 +603,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   setState(() => _callsAuto = v);
                 },
               ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.record_voice_over_outlined),
+              title: const Text('After-call notes'),
+              subtitle: const Text('When a call with someone you track ends, a notification asks '
+                  '"Anything to remember?" with a one-tap voice note. Some phones limit this.'),
+              value: _afterCallOn,
+              onChanged: (v) async {
+                final ok = await AfterCallNotes.setEnabled(v);
+                if (!context.mounted) return;
+                if (!ok) {
+                  showSnack(context, 'Phone and call history permissions are needed for this.');
+                  return;
+                }
+                setState(() => _afterCallOn = v);
+                if (v) await NotificationService.instance.requestPermission();
+              },
+            ),
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.dashboard_customize_outlined),
+              title: Text('Quick note tile'),
+              subtitle: Text('Swipe down from the top of the screen, tap the pencil to edit '
+                  'the tiles, and drag "Quick note" in. One tap starts a voice note.'),
+            ),
           ],
           const Divider(height: 32),
           _heading('Follow-up defaults', Icons.repeat_rounded),
@@ -576,9 +650,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const Divider(height: 32),
-          _heading('Availability', Icons.event_available_rounded),
+          _heading('Quiet hours', Icons.bedtime_rounded),
           const SizedBox(height: 4),
-          Text('Follow-ups and reminders are only scheduled inside this window.',
+          Text('Reminders only arrive on these days and between these times. Anything due '
+              'outside them waits until the window opens, so nothing buzzes late at night.',
               style: theme.textTheme.bodySmall),
           const SizedBox(height: 12),
           Wrap(

@@ -26,7 +26,11 @@ String? backendUrlProblem(String url, {required bool release}) {
 
 class ApiException implements Exception {
   final String message;
-  ApiException(this.message);
+
+  /// The backend couldn't be reached (no internet, or it timed out): worth
+  /// retrying later.
+  final bool offline;
+  ApiException(this.message, {this.offline = false});
   @override
   String toString() => message;
 }
@@ -113,8 +117,18 @@ class AiApi {
     required DateTime referenceDate,
     String? personName,
     List<Person> knownPeople = const [],
+  }) async =>
+      ExtractionResult.fromJson(await extractRaw(
+          note: note, referenceDate: referenceDate, personName: personName, knownPeople: knownPeople));
+
+  /// [extract]'s response as JSON (kept for notes reviewed later).
+  Future<Map<String, dynamic>> extractRaw({
+    required String note,
+    required DateTime referenceDate,
+    String? personName,
+    List<Person> knownPeople = const [],
   }) async {
-    final body = await _post('/api/extract', {
+    return _post('/api/extract', {
       'note': note,
       'reference_date': DateFormat('yyyy-MM-dd').format(referenceDate),
       'person_name': personName,
@@ -122,7 +136,6 @@ class AiApi {
         for (final p in knownPeople.take(500)) {'id': p.id, 'name': p.name},
       ],
     });
-    return ExtractionResult.fromJson(body);
   }
 
   /// Asks a natural-language question about [records] (already retrieved on
@@ -245,9 +258,10 @@ class AiApi {
       res = await send(uri, {if (token.isNotEmpty) 'X-App-Token': token})
           .timeout(timeout);
     } on TimeoutException {
-      throw ApiException('The AI service took too long to respond.');
+      throw ApiException('The AI service took too long to respond.', offline: true);
     } catch (_) {
-      throw ApiException('Could not reach the backend at $base. Check Settings.');
+      throw ApiException('Could not reach the AI service. Check your internet connection.',
+          offline: true);
     }
 
     Map<String, dynamic>? body;

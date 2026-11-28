@@ -34,6 +34,7 @@ class BackupFormat {
       'updated_at', 'remind_days_before',
     ],
     'follow_up_event': ['id', 'person_id', 'occurred_at', 'kind', 'note', 'created_at'],
+    'person_link': ['id', 'person_id', 'other_person_id', 'label', 'created_at'],
     'app_setting': ['key', 'value'],
   };
 
@@ -45,6 +46,7 @@ class BackupFormat {
     'commitment': ['id', 'person_id', 'description', 'status', 'created_at', 'updated_at'],
     'important_date': ['id', 'person_id', 'title', 'date', 'created_at', 'updated_at'],
     'follow_up_event': ['id', 'person_id', 'occurred_at', 'kind', 'created_at'],
+    'person_link': ['id', 'person_id', 'other_person_id', 'label', 'created_at'],
     'app_setting': ['key'],
   };
 
@@ -159,6 +161,11 @@ BackupData decodeBackup(String text) {
       if (conv != null && !convIds.contains(conv)) {
         throw BackupException('A $name refers to a conversation that is not in the backup.');
       }
+    }
+  }
+  for (final row in tables['person_link']!) {
+    if (!personIds.contains(row['person_id']) || !personIds.contains(row['other_person_id'])) {
+      throw BackupException('A connection refers to a person who is not in the backup.');
     }
   }
   return BackupData(DateTime.tryParse('${root['exported_at']}'), tables);

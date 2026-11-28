@@ -61,9 +61,21 @@ List<AssistantRecord> buildAssistantRecords({
   List<Commitment> commitments = const [],
   List<Conversation> conversations = const [],
   List<ImportantDate> importantDates = const [],
+  List<PersonLink> links = const [],
   int maxRecords = maxAssistantRecords,
 }) {
   final names = {for (final p in people) p.id: p.name};
+  // "Who knows whom", told on both people's records.
+  final knows = <int?, List<String>>{};
+  for (final l in links) {
+    final a = names[l.personId], b = names[l.otherPersonId];
+    if (a == null || b == null) continue;
+    final text = l.label.toLowerCase() == 'introduced by'
+        ? '$a was introduced by $b'
+        : "$b is $a's ${l.label.toLowerCase()}";
+    (knows[l.personId] ??= []).add(text);
+    (knows[l.otherPersonId] ??= []).add(text);
+  }
   final today = DateTime(now.year, now.month, now.day);
   final all = <AssistantRecord>[];
 
@@ -78,6 +90,7 @@ List<AssistantRecord> buildAssistantRecords({
       if (p.contactFrequencyDays != null) 'Wants contact every ${p.contactFrequencyDays} days.',
       if (p.howMet != null) 'Met: ${p.howMet}.',
       if (p.notes != null) 'Notes: ${p.notes}',
+      if (knows[p.id] != null) 'Connections: ${knows[p.id]!.join('; ')}.',
     ];
     all.add(AssistantRecord(
       ref: 'p${p.id}',

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show DartPluginRegistrant;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart' hide Person;
@@ -11,16 +12,39 @@ import '../data/database.dart';
 import '../data/repositories.dart';
 import '../models/person.dart';
 import '../models/records.dart';
-import 'app_lock.dart';
+import 'calendar_meetings.dart';
 import 'daily_briefing.dart';
 import 'home_widget_sync.dart';
+import 'notification_actions.dart';
 import 'reminder_planner.dart';
 
-/// Notification action ids (handled in the app, see `app.dart`).
+/// Notification action ids (handled in the app, see `app.dart`). Quick
+/// actions (done, snoozes) are in [QuickActions] and also work in the
+/// background.
 class NotificationActions {
-  static const done = 'done';
-  static const contacted = 'contacted';
-  static const snooze = 'snooze';
+  static const done = QuickActions.done;
+  static const contacted = QuickActions.contacted;
+  static const snooze = QuickActions.tomorrow;
+
+  /// Open WhatsApp/SMS with a drafted check-in message.
+  static const message = 'message';
+
+  /// Open gift & plan ideas.
+  static const ideas = 'ideas';
+}
+
+/// Runs when a notification button is pressed while the app is closed (in a
+/// background isolate): applies the action, then reschedules reminders.
+@pragma('vm:entry-point')
+Future<void> notificationTapBackground(NotificationResponse r) async {
+  DartPluginRegistrant.ensureInitialized();
+  try {
+    await const SettingsRepository().loadPrefs();
+    final done = await applyQuickAction(r.payload, r.actionId, DateTime.now());
+    if (done != null) await NotificationService.instance.init(background: true);
+  } catch (e) {
+    debugPrint('Background notification action failed: $e');
+  }
 }
 
 /// Bumped whenever the set of scheduled reminders changes.
@@ -55,7 +79,10 @@ class NotificationService {
     priority: Priority.high,
   );
 
-  Future<void> init() async {
+  /// With [background] (a notification button pressed while the app is
+  /// closed) it syncs once and returns when done, without listening for data
+  /// changes.
+  Future<void> init({bool background = false}) async {
     tzdata.initializeTimeZones();
     try {
       final info = await FlutterTimezone.getLocalTimezone();
@@ -89,13 +116,40 @@ class NotificationService {
         ),
       ),
       onDidReceiveNotificationResponse: (r) => onResponse?.call(r.payload, r.actionId),
+      onDidReceiveBackgroundNotificationResponse: notificationTapBackground,
     );
     _ready = true;
+    if (background) {
+      _refreshOnNextSync = false;
+      await sync();
+      return;
+    }
 
     // Resync shortly after any data change (debounced), and once now.
     dataChanged.addListener(_scheduleSync);
     unawaited(sync());
   }
+
+  /// Shows a notification now (e.g. "Your note is ready to review").
+  Future<void> showNow(int id, String title, String body, String payload) => _plugin.show(
+        id: id,
+        title: title,
+        body: body,
+        payload: payload,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            _channel.channelId,
+            _channel.channelName,
+            channelDescription: _channel.channelDescription,
+            importance: Importance.defaultImportance,
+            styleInformation: BigTextStyleInformation(body),
+            visibility: _hideOnLockScreen ? NotificationVisibility.secret : null,
+          ),
+        ),
+      );
+
+  /// With app lock on, notifications show nothing on a secure lock screen.
+  bool _hideOnLockScreen = false;
 
   /// If the app was cold-started by tapping a notification, handle it.
   Future<void> handleLaunchNotification() async {
@@ -207,6 +261,7 @@ class NotificationService {
     const reminders = ReminderRepository();
     final prefs = await const SettingsRepository().loadPrefs();
     final now = DateTime.now();
+    _hideOnLockScreen = await const SettingsRepository().get('app_lock_enabled') == 'true';
 
     final people = await const PeopleRepository().list();
     final open = await const CommitmentRepository().open();
@@ -217,6 +272,7 @@ class NotificationService {
       people: people,
       openCommitments: open,
       importantDates: dates,
+      meetings: prefs.enabled ? await CalendarMeetings.upcoming(people, open, now) : const [],
     );
     var existing = await reminders.scheduled();
 
@@ -317,7 +373,7 @@ class NotificationService {
             importance: Importance.defaultImportance,
             styleInformation: BigTextStyleInformation(note.$2),
             icon: 'ic_stat_notify',
-            visibility: AppLock.instance.enabled ? NotificationVisibility.secret : null,
+            visibility: _hideOnLockScreen ? NotificationVisibility.secret : null,
           ),
         ),
         androidScheduleMode: mode,
@@ -329,17 +385,29 @@ class NotificationService {
   }
 
   AndroidNotificationDetails _details(PlannedReminder r) {
+    // Android shows at most three buttons: the main action and two snoozes.
+    // They work without opening the app.
+    final later = laterSnoozeFor(r.scheduledAt);
+    final snoozes = [
+      AndroidNotificationAction(later.$1, later.$2),
+      const AndroidNotificationAction(QuickActions.tomorrow, 'Tomorrow'),
+    ];
+    final payload = r.payload;
     final List<AndroidNotificationAction> actions = switch (r.type) {
-      ReminderType.commitment => const [
-          AndroidNotificationAction(NotificationActions.done, 'Mark done',
-              showsUserInterface: true),
-          AndroidNotificationAction(NotificationActions.snooze, 'Snooze 1 day',
+      ReminderType.commitment => [
+          const AndroidNotificationAction(QuickActions.done, 'Mark done'),
+          ...snoozes,
+        ],
+      ReminderType.followUp => [
+          const AndroidNotificationAction(QuickActions.contacted, 'Contacted'),
+          ...snoozes,
+        ],
+      _ when payload.startsWith('${ReminderPayload.checkIn}:') => const [
+          AndroidNotificationAction(NotificationActions.message, 'Send a message',
               showsUserInterface: true),
         ],
-      ReminderType.followUp => const [
-          AndroidNotificationAction(NotificationActions.contacted, 'Contacted',
-              showsUserInterface: true),
-          AndroidNotificationAction(NotificationActions.snooze, 'Snooze 1 day',
+      _ when payload.startsWith('${ReminderPayload.gift}:') => const [
+          AndroidNotificationAction(NotificationActions.ideas, 'Gift ideas',
               showsUserInterface: true),
         ],
       _ => const [],
@@ -354,7 +422,7 @@ class NotificationService {
       styleInformation: BigTextStyleInformation(r.body),
       // With app lock on, show nothing on a secure lock screen (the phone must
       // be unlocked to see who or what the reminder is about).
-      visibility: AppLock.instance.enabled ? NotificationVisibility.secret : null,
+      visibility: _hideOnLockScreen ? NotificationVisibility.secret : null,
     );
   }
 }

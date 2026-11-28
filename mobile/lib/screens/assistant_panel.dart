@@ -76,6 +76,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
         commitments: await const CommitmentRepository().byStatus(CommitmentStatus.all),
         conversations: await const ConversationRepository().all(),
         importantDates: await const ImportantDateRepository().all(),
+        links: await const PersonLinkRepository().all(),
       );
       if (records.isEmpty) {
         setState(() => _error = 'Add some people and notes first. There is nothing to search yet.');

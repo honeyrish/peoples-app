@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'data/database.dart';
 import 'data/repositories.dart';
 import 'models/records.dart';
+import 'screens/ai_review_screen.dart';
 import 'screens/briefing_screen.dart';
 import 'screens/commitment_form_screen.dart';
 import 'screens/home_screen.dart';
@@ -15,8 +17,14 @@ import 'services/ai_api.dart';
 import 'services/app_lock.dart';
 import 'services/call_history.dart';
 import 'services/appearance.dart';
+import 'services/incoming.dart';
+import 'services/notification_actions.dart';
 import 'services/notifications.dart';
+import 'services/offline_queue.dart';
+import 'services/reminder_planner.dart';
 import 'theme.dart';
+import 'widgets/check_in_sheet.dart';
+import 'widgets/person_ai_sheets.dart';
 import 'widgets/tips.dart';
 import 'widgets/lock_screen.dart';
 
@@ -36,39 +44,82 @@ Future<void> handleNotificationResponse(String? payload, String? action) async {
     navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => const BriefingScreen()));
     return;
   }
-  final now = DateTime.now();
   final nav = navigatorKey.currentState;
 
+  // Buttons like "Mark done" or "Tonight" (normally handled in the
+  // background; this covers taps while the app is open).
+  final done = await applyQuickAction(payload, action, DateTime.now());
+  if (done != null) return _toast(done);
+
   if (kind == 'commitment') {
-    const repo = CommitmentRepository();
-    final c = await repo.get(id);
+    final c = await const CommitmentRepository().get(id);
     if (c == null) return _toast('That promise no longer exists.');
-    if (action == NotificationActions.done) {
-      await repo.setStatus(c, CommitmentStatus.completed);
-      return _toast('Marked "${c.description}" as done.');
-    }
-    if (action == NotificationActions.snooze) {
-      await repo.reschedule(c, c.snoozedDueDate(now), snooze: true);
-      return _toast('Snoozed by a day.');
-    }
     nav?.push(MaterialPageRoute(builder: (_) => CommitmentFormScreen(commitment: c)));
     return;
   }
 
   if (kind == 'person') {
-    const repo = PeopleRepository();
-    final p = await repo.get(id);
+    final p = await const PeopleRepository().get(id);
     if (p == null) return;
-    if (action == NotificationActions.contacted) {
-      await repo.markContacted(p, now);
-      return _toast('Marked ${p.name} as contacted.');
-    }
-    if (action == NotificationActions.snooze) {
-      await repo.snoozeFollowUp(p, now);
-      return _toast('Follow-up snoozed by a day.');
-    }
     nav?.push(MaterialPageRoute(builder: (_) => PersonProfileScreen(personId: id)));
+    return;
   }
+
+  // "How did it go?": a drafted message to send.
+  if (kind == ReminderPayload.checkIn) {
+    final ctx = nav?.overlay?.context;
+    if (ctx != null && ctx.mounted) await showCheckInSheet(ctx, id);
+    return;
+  }
+
+  // Birthday in a week: gift ideas; meeting soon: the brief.
+  if (kind == ReminderPayload.gift || kind == ReminderPayload.meet) {
+    final p = await const PeopleRepository().get(id);
+    if (p == null || nav == null) return;
+    nav.push(MaterialPageRoute(builder: (_) => PersonProfileScreen(personId: id)));
+    final ctx = nav.overlay?.context;
+    if (ctx == null) return;
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    if (!ctx.mounted) return;
+    if (kind == ReminderPayload.gift) {
+      await showGiftIdeas(ctx, p);
+    } else {
+      await showMeetBrief(ctx, p);
+    }
+    return;
+  }
+
+  // A note the AI went through while you were away.
+  if (kind == 'pending') {
+    await openPendingNote(id);
+  }
+}
+
+/// Opens the review screen for a processed offline note.
+Future<void> openPendingNote(int id) async {
+  final nav = navigatorKey.currentState;
+  final all = await const PendingNoteRepository().all();
+  final n = all.where((n) => n.id == id).firstOrNull;
+  if (n == null || nav == null) return;
+  final result = OfflineQueue.resultOf(n);
+  final person = await const PeopleRepository().get(n.personId);
+  if (result == null || person == null) return;
+  final now = DateTime.now();
+  final saved = await nav.push<bool>(MaterialPageRoute(
+    builder: (_) => AiReviewScreen(
+      person: person,
+      conversation: Conversation(
+        personId: person.id!,
+        conversationDate: n.conversationDate,
+        rawNote: n.rawNote,
+        title: n.title,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      result: result,
+    ),
+  ));
+  if (saved == true) await const PendingNoteRepository().delete(id);
 }
 
 class PeoplesApp extends StatelessWidget {
@@ -121,9 +172,12 @@ class _HomeShellState extends State<HomeShell> {
     onPause: () => AppLock.instance.onBackgrounded(),
     onResume: () {
       AppLock.instance.onResumed();
+      // Notification buttons may have changed data in the background.
+      notifyDataChanged();
       NotificationService.instance.refreshAll();
       AiApi().warmUp();
       CallHistory.syncContacted();
+      OfflineQueue.instance.start();
     },
   );
 
@@ -137,6 +191,9 @@ class _HomeShellState extends State<HomeShell> {
       }
       // Ask for notifications once the tour has explained what they're for.
       await NotificationService.instance.requestPermissionOnce();
+      // Opened by sharing, the after-call notification or the quick tile.
+      await Incoming.init(() => navigatorKey.currentState);
+      OfflineQueue.instance.start();
       if (mounted) await showTipOnce(context, Tip.home);
     });
   }

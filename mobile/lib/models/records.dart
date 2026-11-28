@@ -271,8 +271,14 @@ const importantDateTypes = [
   'meeting',
   'deadline',
   'milestone',
+  'travel',
+  'health',
+  'moving',
   'other',
 ];
+
+/// Event types worth a "how did it go?" check-in the day after.
+const checkInEventTypes = {'interview', 'exam', 'competition', 'travel', 'health', 'moving'};
 
 class ImportantDate {
   final int? id;
@@ -325,5 +331,109 @@ class ImportantDate {
         remindDaysBefore: m['remind_days_before'] as int?,
         createdAt: DateTime.parse(m['created_at'] as String),
         updatedAt: DateTime.parse(m['updated_at'] as String),
+      );
+}
+
+/// "Who knows whom": [otherPersonId] is [personId]'s [label] (e.g. Priya is
+/// Rahul's sister). Shown on both people's profiles.
+class PersonLink {
+  final int? id;
+  final int personId;
+  final int otherPersonId;
+  final String label;
+  final DateTime createdAt;
+
+  const PersonLink({
+    this.id,
+    required this.personId,
+    required this.otherPersonId,
+    required this.label,
+    required this.createdAt,
+  });
+
+  /// The person on the other side of this link, seen from [selfId].
+  int otherOf(int selfId) => selfId == personId ? otherPersonId : personId;
+
+  Map<String, Object?> toMap() => {
+        if (id != null) 'id': id,
+        'person_id': personId,
+        'other_person_id': otherPersonId,
+        'label': label,
+        'created_at': createdAt.toIso8601String(),
+      };
+
+  factory PersonLink.fromMap(Map<String, Object?> m) => PersonLink(
+        id: m['id'] as int?,
+        personId: m['person_id'] as int,
+        otherPersonId: m['other_person_id'] as int,
+        label: m['label'] as String,
+        createdAt: DateTime.parse(m['created_at'] as String),
+      );
+}
+
+const linkLabels = [
+  'Friend', 'Sister', 'Brother', 'Partner', 'Parent', 'Child', 'Cousin',
+  'Colleague', 'Manager', 'Classmate', 'Roommate', 'Introduced by',
+];
+
+/// A note saved while offline (or before the AI could process it). The
+/// device-only queue: never part of a backup.
+class PendingNote {
+  static const waiting = 'waiting';
+  static const ready = 'ready';
+  static const failed = 'failed';
+
+  final int? id;
+  final int personId;
+  final String? title;
+  final String rawNote;
+  final DateTime conversationDate;
+
+  /// A voice recording still to transcribe (deleted once transcribed).
+  final String? audioPath;
+  final String status;
+
+  /// The backend's extraction response, once processed.
+  final String? resultJson;
+  final String? error;
+  final DateTime createdAt;
+
+  const PendingNote({
+    this.id,
+    required this.personId,
+    this.title,
+    required this.rawNote,
+    required this.conversationDate,
+    this.audioPath,
+    this.status = waiting,
+    this.resultJson,
+    this.error,
+    required this.createdAt,
+  });
+
+  Map<String, Object?> toMap() => {
+        if (id != null) 'id': id,
+        'person_id': personId,
+        'title': title,
+        'raw_note': rawNote,
+        'conversation_date': conversationDate.toIso8601String(),
+        'audio_path': audioPath,
+        'status': status,
+        'result_json': resultJson,
+        'error': error,
+        'created_at': createdAt.toIso8601String(),
+      };
+
+  factory PendingNote.fromMap(Map<String, Object?> m) => PendingNote(
+        id: m['id'] as int?,
+        personId: m['person_id'] as int,
+        title: m['title'] as String?,
+        rawNote: m['raw_note'] as String,
+        conversationDate: DateTime.parse(m['conversation_date'] as String),
+        audioPath: m['audio_path'] as String?,
+        status: m['status'] as String,
+        resultJson: m['result_json'] as String?,
+        error: m['error'] as String?,
+        createdAt: DateTime.parse(m['created_at'] as String),
       );
 }

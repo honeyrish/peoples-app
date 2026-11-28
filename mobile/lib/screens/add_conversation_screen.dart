@@ -4,6 +4,8 @@ import '../data/repositories.dart';
 import '../models/person.dart';
 import '../models/records.dart';
 import '../services/ai_api.dart';
+import '../services/offline_queue.dart';
+import '../services/recent_people.dart';
 import '../widgets/common.dart';
 import '../widgets/quick_dialogs.dart';
 import '../widgets/call_recording_button.dart';
@@ -14,7 +16,22 @@ import 'ai_review_screen.dart';
 
 class AddConversationScreen extends StatefulWidget {
   final Person person;
-  const AddConversationScreen({super.key, required this.person});
+
+  /// Start recording a voice note straight away (after a call, quick tile).
+  final bool startVoice;
+
+  /// Text to start with (e.g. shared from another app).
+  final String? initialText;
+  final String? initialTitle;
+  final DateTime? initialDate;
+  const AddConversationScreen({
+    super.key,
+    required this.person,
+    this.startVoice = false,
+    this.initialText,
+    this.initialTitle,
+    this.initialDate,
+  });
 
   @override
   State<AddConversationScreen> createState() => _AddConversationScreenState();
@@ -23,13 +40,53 @@ class AddConversationScreen extends StatefulWidget {
 class _AddConversationScreenState extends State<AddConversationScreen> {
   final _note = TextEditingController();
   final _title = TextEditingController();
-  DateTime _date = DateTime.now();
+  late DateTime _date = widget.initialDate ?? DateTime.now();
   bool _busy = false;
+
+  /// Only the first time the voice button appears (it's rebuilt after busy).
+  late bool _autoVoice = widget.startVoice;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => showTipOnce(context, Tip.note));
+    if (widget.initialText != null) _note.text = widget.initialText!;
+    if (widget.initialTitle != null) _title.text = widget.initialTitle!;
+    RecentPeople.remember(widget.person.id!);
+    AiApi().warmUp(); // likely needed in a moment
+    if (widget.startVoice) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _autoVoice = false);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => showTipOnce(context, Tip.note));
+    }
+  }
+
+  /// No connection: keep the note and let the AI go through it later.
+  Future<void> _queueNote() async {
+    await OfflineQueue.instance.addNote(
+      personId: widget.person.id!,
+      note: _note.text.trim(),
+      title: _title.text.trim().isEmpty ? null : _title.text.trim(),
+      date: _date,
+    );
+    _leaveQueued();
+  }
+
+  Future<void> _queueVoice(String audioPath) async {
+    await OfflineQueue.instance.addVoice(
+      personId: widget.person.id!,
+      audioPath: audioPath,
+      typedSoFar: _note.text.trim(),
+      title: _title.text.trim().isEmpty ? null : _title.text.trim(),
+      date: _date,
+    );
+    _leaveQueued();
+  }
+
+  void _leaveQueued() {
+    if (!mounted) return;
+    showSnack(context, "You're offline, so the note is saved. The AI will go through it when "
+        "you're back online, and you'll get a notification to review it.");
+    Navigator.pop(context);
   }
 
   @override
@@ -85,7 +142,11 @@ class _AddConversationScreenState extends State<AddConversationScreen> {
       );
       if (saved == true && mounted) Navigator.pop(context);
     } on ApiException catch (e) {
-      if (mounted) showSnack(context, e.message);
+      if (e.offline) {
+        await _queueNote();
+      } else if (mounted) {
+        showSnack(context, e.message);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -133,6 +194,8 @@ class _AddConversationScreenState extends State<AddConversationScreen> {
           if (!_busy)
             VoiceNoteButton(
               personName: widget.person.name,
+              autoStart: _autoVoice,
+              onOffline: _queueVoice,
               onText: (text) {
                 // Append, so you can record in several parts or add to typed text.
                 final current = _note.text.trimRight();

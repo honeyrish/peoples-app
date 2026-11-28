@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/repositories.dart';
 import '../models/person.dart';
 import '../services/call_history.dart' show phoneKey;
+import '../services/fuzzy.dart';
 import '../services/follow_up.dart';
 import '../widgets/common.dart';
 
@@ -45,8 +46,10 @@ class _ImportContactsScreenState extends State<ImportContactsScreen> {
       if (name.isEmpty) continue;
       final phone = c.phones.isEmpty ? null : c.phones.first.number;
       final email = c.emails.isEmpty ? null : c.emails.first.address;
+      // Same number, or the same name apart from spelling ("Rahul" / "Rahool").
       final added = names.contains(name.toLowerCase()) ||
-          (phoneKey(phone) != null && phones.contains(phoneKey(phone)));
+          (phoneKey(phone) != null && phones.contains(phoneKey(phone))) ||
+          findDuplicates(name, phone, existing, strict: true).isNotEmpty;
       out.add(_Candidate(name, phone, email, added));
     }
     out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
@@ -113,7 +116,7 @@ class _ImportContactsScreenState extends State<ImportContactsScreen> {
               );
             }
             final shown = all
-                .where((c) => _query.isEmpty || c.name.toLowerCase().contains(_query.toLowerCase()))
+                .where((c) => _query.isEmpty || nameMatchScore(_query, c.name) > 0)
                 .toList();
             return Column(children: [
               Padding(

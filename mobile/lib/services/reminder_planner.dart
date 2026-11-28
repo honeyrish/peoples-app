@@ -18,12 +18,20 @@ class ReminderPrefs {
   /// permission). Off: Android may batch delivery a few minutes late.
   final bool exactTiming;
 
+  /// A heads-up a week before birthdays and anniversaries (time for a gift).
+  final bool weekAheadGifts;
+
+  /// "How did it go?" the day after interviews, exams, trips and the like.
+  final bool checkIns;
+
   const ReminderPrefs({
     this.enabled = true,
     this.reminderMinutes = 9 * 60,
     this.dateLeadDays = 1,
     this.availability = Availability.always,
     this.exactTiming = false,
+    this.weekAheadGifts = true,
+    this.checkIns = true,
   });
 
   ReminderPrefs copyWith({
@@ -32,6 +40,8 @@ class ReminderPrefs {
     int? dateLeadDays,
     Availability? availability,
     bool? exactTiming,
+    bool? weekAheadGifts,
+    bool? checkIns,
   }) =>
       ReminderPrefs(
         enabled: enabled ?? this.enabled,
@@ -39,6 +49,8 @@ class ReminderPrefs {
         dateLeadDays: dateLeadDays ?? this.dateLeadDays,
         availability: availability ?? this.availability,
         exactTiming: exactTiming ?? this.exactTiming,
+        weekAheadGifts: weekAheadGifts ?? this.weekAheadGifts,
+        checkIns: checkIns ?? this.checkIns,
       );
 }
 
@@ -47,6 +59,36 @@ class ReminderType {
   static const commitment = 'commitment';
   static const importantDate = 'important_date';
   static const custom = 'custom';
+}
+
+/// Payload prefixes for reminders that open something special.
+class ReminderPayload {
+  /// "How did it go?" check-in after an important date: `checkin:<dateId>`.
+  static const checkIn = 'checkin';
+
+  /// Week-ahead birthday/anniversary heads-up: `gift:<personId>`.
+  static const gift = 'gift';
+
+  /// Calendar meeting with someone: `meet:<personId>`.
+  static const meet = 'meet';
+}
+
+/// A calendar event with someone you track (see services/calendar_meetings.dart).
+class PlannedMeeting {
+  final int personId;
+  final String personName;
+  final String title;
+  final DateTime start;
+
+  /// What to remember, built from your notes about them.
+  final String brief;
+  const PlannedMeeting({
+    required this.personId,
+    required this.personName,
+    required this.title,
+    required this.start,
+    required this.brief,
+  });
 }
 
 /// A reminder that should exist. [key] identifies the *occurrence* (record id
@@ -67,6 +109,9 @@ class PlannedReminder {
   /// not depend on that (moving) send time, or it would be re-sent every sync.
   final bool overdue;
 
+  /// Overrides the default payload (see [ReminderPayload]).
+  final String? customPayload;
+
   const PlannedReminder({
     required this.key,
     required this.type,
@@ -77,11 +122,13 @@ class PlannedReminder {
     this.commitmentId,
     this.importantDateId,
     this.overdue = false,
+    this.customPayload,
   });
 
   /// Tells the app what to open when the notification is tapped.
   String get payload =>
-      commitmentId != null ? 'commitment:$commitmentId' : 'person:${personId ?? 0}';
+      customPayload ??
+      (commitmentId != null ? 'commitment:$commitmentId' : 'person:${personId ?? 0}');
 
   PlannedReminder _withContentKey() => PlannedReminder(
         key: '$key#${contentFingerprint(
@@ -94,6 +141,7 @@ class PlannedReminder {
         commitmentId: commitmentId,
         importantDateId: importantDateId,
         overdue: overdue,
+        customPayload: customPayload,
       );
 }
 
@@ -121,6 +169,7 @@ List<PlannedReminder> planReminders({
   List<Person> people = const [],
   List<Commitment> openCommitments = const [],
   List<ImportantDate> importantDates = const [],
+  List<PlannedMeeting> meetings = const [],
   int horizonDays = 60,
 }) {
   if (!prefs.enabled) return const [];
@@ -157,12 +206,18 @@ List<PlannedReminder> planReminders({
     final at = c.remindAt;
     if (!c.isOpen || at == null || !at.isAfter(now) || at.isAfter(horizon)) continue;
     final due = c.dueDate;
-    if (due != null && !at.isBefore(due)) continue; // the due reminder covers it
+    final dueAt = due == null ? null : (c.isDateOnly ? atReminderTime(due) : due);
+    // While the due reminder is still ahead it covers anything later. Once it
+    // has passed, a reminder time (e.g. "snooze 1 hour") still counts.
+    if (dueAt != null && dueAt.isAfter(now) && !at.isBefore(dueAt)) continue;
     final who = c.personName ?? names[c.personId];
+    final late = dueAt != null && !dueAt.isAfter(now);
     out.add(PlannedReminder(
       key: 'commitment:${c.id}:remind:${at.toIso8601String()}',
       type: ReminderType.commitment,
-      title: due == null ? 'Reminder' : 'Reminder · due ${_shortDay(due)}',
+      title: due == null
+          ? 'Reminder'
+          : (late ? 'Still to do · was due ${_shortDay(due)}' : 'Reminder · due ${_shortDay(due)}'),
       body: who == null ? c.description : '${c.description} — for $who',
       scheduledAt: avail.adjust(at),
       personId: c.personId,
@@ -227,6 +282,66 @@ List<PlannedReminder> planReminders({
         ));
       }
     }
+    // A week ahead for birthdays and anniversaries: time to plan a gift.
+    final giftish = d.eventType == 'birthday' || d.eventType == 'anniversary';
+    if (prefs.weekAheadGifts && giftish && lead < 7) {
+      final before = atReminderTime(occ.subtract(const Duration(days: 7)));
+      if (before.isAfter(now)) {
+        final what = d.eventType == 'birthday' ? 'birthday' : 'anniversary';
+        out.add(PlannedReminder(
+          key: 'date:${d.id}:${occ.toIso8601String()}:week',
+          type: ReminderType.importantDate,
+          title: who == null ? 'In a week · ${d.title}' : "$who's $what is in a week",
+          body: 'Time to plan a gift or a message. Tap for ideas.',
+          scheduledAt: avail.adjust(before),
+          personId: d.personId,
+          importantDateId: d.id,
+          customPayload: '${ReminderPayload.gift}:${d.personId}',
+        ));
+      }
+    }
+  }
+
+  // "How did it go?" the day after interviews, exams, trips, hospital visits.
+  if (prefs.checkIns) {
+    for (final d in importantDates) {
+      if (!checkInEventTypes.contains(d.eventType)) continue;
+      final day = DateTime(d.date.year, d.date.month, d.date.day);
+      final at = atReminderTime(day.add(const Duration(days: 1)));
+      // Only the next day (with a little grace when the app was closed).
+      if (at.isAfter(horizon) || now.isAfter(at.add(const Duration(hours: 12)))) continue;
+      final who = names[d.personId];
+      if (who == null) continue;
+      out.add(PlannedReminder(
+        key: 'checkin:${d.id}:${day.toIso8601String()}',
+        type: ReminderType.custom,
+        title: 'How did it go?',
+        body: 'Ask ${who.split(' ').first} ${checkInPhrase(d)}.',
+        scheduledAt: avail.adjust(at.isBefore(now) ? soon : at),
+        overdue: at.isBefore(now),
+        personId: d.personId,
+        importantDateId: d.id,
+        customPayload: '${ReminderPayload.checkIn}:${d.id}',
+      ));
+    }
+  }
+
+  // Calendar meetings: a refresher 30 minutes before.
+  for (final m in meetings) {
+    if (!m.start.isAfter(now) || m.start.isAfter(horizon)) continue;
+    var at = m.start.subtract(const Duration(minutes: 30));
+    if (at.isBefore(soon)) at = soon;
+    final hh = m.start.hour.toString().padLeft(2, '0');
+    final mm = m.start.minute.toString().padLeft(2, '0');
+    out.add(PlannedReminder(
+      key: 'meet:${m.personId}:${m.start.toIso8601String()}',
+      type: ReminderType.custom,
+      title: 'Meeting ${m.personName.split(' ').first} at $hh:$mm',
+      body: m.brief,
+      scheduledAt: at,
+      personId: m.personId,
+      customPayload: '${ReminderPayload.meet}:${m.personId}',
+    ));
   }
 
   // The key also fingerprints the wording and send time, so renaming a person,
@@ -268,6 +383,28 @@ DateTime? _nextOccurrence(ImportantDate d, DateTime today) {
   if (next.isBefore(today)) next = DateTime(today.year + 1, base.month, base.day);
   return next;
 }
+
+/// "how the interview went", for check-in reminders.
+String checkInPhrase(ImportantDate d) => switch (d.eventType) {
+      'interview' => 'how the interview went',
+      'exam' => 'how the exam went',
+      'competition' => 'how the competition went',
+      'travel' => 'how the trip was',
+      'health' => "how they're feeling",
+      'moving' => 'how the move went',
+      _ => 'how "${d.title}" went',
+    };
+
+/// A friendly message to send for a check-in. You can edit it before sending.
+String checkInMessage(ImportantDate d, String firstName) => switch (d.eventType) {
+      'interview' => 'Hey $firstName! How did the interview go?',
+      'exam' => 'Hey $firstName! How did the exam go?',
+      'competition' => 'Hey $firstName! How did the competition go?',
+      'travel' => "Hey $firstName! How was the trip? Hope you're back safe.",
+      'health' => 'Hey $firstName, just checking in. How are you feeling now?',
+      'moving' => 'Hey $firstName! How did the move go? Settling in okay?',
+      _ => 'Hey $firstName! How did "${d.title}" go?',
+    };
 
 String _dateBody(ImportantDate d, String? who) {
   final type = d.eventType;

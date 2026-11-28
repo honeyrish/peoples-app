@@ -7,6 +7,7 @@ import '../models/records.dart';
 import '../services/availability.dart';
 import '../services/backup.dart';
 import '../services/follow_up.dart';
+import '../services/fuzzy.dart';
 import '../services/reminder_planner.dart';
 import 'database.dart';
 
@@ -22,10 +23,6 @@ class PeopleRepository {
   }) async {
     final where = <String>[];
     final args = <Object?>[];
-    if (query.trim().isNotEmpty) {
-      where.add('name LIKE ?');
-      args.add('%${query.trim()}%');
-    }
     if (category != null) {
       where.add('category = ?');
       args.add(category);
@@ -38,7 +35,8 @@ class PeopleRepository {
           ? 'next_follow_up_at IS NULL, next_follow_up_at, name COLLATE NOCASE'
           : 'name COLLATE NOCASE',
     );
-    return rows.map(Person.fromMap).toList();
+    // Forgiving name search ("rahool", "Rahul bhai") happens in Dart.
+    return fuzzyFilterPeople(query, rows.map(Person.fromMap).toList());
   }
 
   /// The built-in categories plus any custom ones in use, for pickers and filters.
@@ -382,6 +380,17 @@ class CommitmentRepository {
     notifyDataChanged();
   }
 
+  /// Sets when to remind about [c] again, without moving its due date.
+  Future<void> setRemindAt(Commitment c, DateTime at) async {
+    await (await _db).update(
+      'commitment',
+      {'remind_at': at.toIso8601String(), 'updated_at': DateTime.now().toIso8601String()},
+      where: 'id = ?',
+      whereArgs: [c.id],
+    );
+    notifyDataChanged();
+  }
+
   Future<void> reschedule(Commitment c, DateTime due, {bool snooze = false}) async {
     await (await _db).update(
       'commitment',
@@ -539,6 +548,57 @@ class ReminderRepository {
   }
 }
 
+/// Who knows whom.
+class PersonLinkRepository {
+  const PersonLinkRepository();
+
+  Future<List<PersonLink>> all() async =>
+      (await (await _db).query('person_link', orderBy: 'created_at')).map(PersonLink.fromMap).toList();
+
+  /// Links on either side of [personId].
+  Future<List<PersonLink>> forPerson(int personId) async => (await (await _db).query('person_link',
+          where: 'person_id = ? OR other_person_id = ?',
+          whereArgs: [personId, personId],
+          orderBy: 'created_at'))
+      .map(PersonLink.fromMap)
+      .toList();
+
+  Future<int> insert(PersonLink l) async {
+    final id = await (await _db).insert('person_link', l.toMap());
+    notifyDataChanged();
+    return id;
+  }
+
+  Future<void> delete(int id) async {
+    await (await _db).delete('person_link', where: 'id = ?', whereArgs: [id]);
+    notifyDataChanged();
+  }
+}
+
+/// Notes waiting for the AI (see services/offline_queue.dart).
+class PendingNoteRepository {
+  const PendingNoteRepository();
+
+  Future<List<PendingNote>> all() async =>
+      (await (await _db).query('pending_note', orderBy: 'created_at')).map(PendingNote.fromMap).toList();
+
+  Future<int> insert(PendingNote n) async {
+    final id = await (await _db).insert('pending_note', n.toMap());
+    notifyDataChanged();
+    return id;
+  }
+
+  Future<void> update(int id, Map<String, Object?> values) async {
+    await (await _db).update('pending_note', values, where: 'id = ?', whereArgs: [id]);
+    notifyDataChanged();
+  }
+
+  Future<void> delete(int id) async {
+    await (await _db).delete('pending_note', where: 'id = ?', whereArgs: [id]);
+    notifyDataChanged();
+  }
+}
+
 class SettingsRepository {
   const SettingsRepository();
 
@@ -560,6 +620,8 @@ class SettingsRepository {
   static const _dateLeadDays = 'date_lead_days';
   static const _availability = 'availability';
   static const _exactTiming = 'exact_timing';
+  static const _weekAheadGifts = 'week_ahead_gifts';
+  static const _checkIns = 'check_ins';
 
   /// Cached copy of the reminder preferences; loaded at startup by [loadPrefs].
   static ReminderPrefs prefs = const ReminderPrefs();
@@ -615,6 +677,8 @@ class SettingsRepository {
       dateLeadDays: int.tryParse(await get(_dateLeadDays) ?? '') ?? 1,
       availability: Availability.decode(await get(_availability)),
       exactTiming: (await get(_exactTiming)) == 'true',
+      weekAheadGifts: (await get(_weekAheadGifts)) != 'false',
+      checkIns: (await get(_checkIns)) != 'false',
     );
     return prefs;
   }
@@ -625,6 +689,8 @@ class SettingsRepository {
     await set(_dateLeadDays, p.dateLeadDays.toString());
     await set(_availability, p.availability.encode());
     await set(_exactTiming, p.exactTiming.toString());
+    await set(_weekAheadGifts, p.weekAheadGifts.toString());
+    await set(_checkIns, p.checkIns.toString());
     prefs = p;
   }
 

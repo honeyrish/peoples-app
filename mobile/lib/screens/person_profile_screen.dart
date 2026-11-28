@@ -7,6 +7,7 @@ import '../models/person.dart';
 import '../models/records.dart';
 import '../services/insights_local.dart';
 import '../widgets/common.dart';
+import '../widgets/connections.dart';
 import '../widgets/follow_up_advice_sheet.dart';
 import '../widgets/person_ai_sheets.dart';
 import '../widgets/tips.dart';
@@ -24,7 +25,12 @@ class _Profile {
   final List<Memory> memories;
   final List<Conversation> conversations;
   final List<ImportantDate> dates;
-  _Profile(this.person, this.commitments, this.memories, this.conversations, this.dates);
+
+  /// Who they know, with everyone involved (for describing each link).
+  final List<PersonLink> links;
+  final Map<int?, Person> linked;
+  _Profile(this.person, this.commitments, this.memories, this.conversations, this.dates,
+      this.links, this.linked);
 }
 
 class PersonProfileScreen extends StatefulWidget {
@@ -51,12 +57,20 @@ class _PersonProfileScreenState extends State<PersonProfileScreen> with RefreshO
     final id = widget.personId;
     final person = await const PeopleRepository().get(id);
     if (person == null) return null;
+    final links = await const PersonLinkRepository().forPerson(id);
+    final linked = <int?, Person>{person.id: person};
+    for (final l in links) {
+      final other = await const PeopleRepository().get(l.otherOf(id));
+      if (other != null) linked[other.id] = other;
+    }
     return _Profile(
       person,
       await const CommitmentRepository().forPerson(id),
       await const MemoryRepository().forPerson(id),
       await const ConversationRepository().forPerson(id),
       await const ImportantDateRepository().forPerson(id),
+      links,
+      linked,
     );
   }
 
@@ -426,6 +440,39 @@ class _PersonProfileScreenState extends State<PersonProfileScreen> with RefreshO
                           if (e.recurring) 'yearly',
                         ].join(' · ')),
                       ),
+                  ]),
+          ),
+          // ---- Who they know ----
+          SectionTitle('Connections',
+              subtitle: 'Family, friends and colleagues you both know',
+              trailing: IconButton.filledTonal(
+                  icon: const Icon(Icons.add_link_rounded),
+                  tooltip: 'Add a connection',
+                  onPressed: () => showAddConnection(context, p))),
+          Panel(
+            padding: EdgeInsets.symmetric(vertical: d.links.isEmpty ? 14 : 6),
+            child: d.links.isEmpty
+                ? _emptyRow(Icons.hub_outlined,
+                    'Link people who know each other, like "Priya is Rahul\'s sister".')
+                : Column(children: [
+                    for (final l in d.links)
+                      if (d.linked[l.otherOf(p.id!)] case final other?)
+                        ListTile(
+                          leading: PersonAvatar(other, radius: 18),
+                          title: Text(other.name),
+                          subtitle: Text(describeLink(l, d.linked)),
+                          onTap: () => Navigator.push(context,
+                              MaterialPageRoute(builder: (_) => PersonProfileScreen(personId: other.id!))),
+                          trailing: IconButton(
+                            tooltip: 'Remove connection',
+                            icon: const Icon(Icons.link_off_rounded),
+                            onPressed: () async {
+                              final ok = await confirm(context, 'Remove this connection?',
+                                  describeLink(l, d.linked));
+                              if (ok) await const PersonLinkRepository().delete(l.id!);
+                            },
+                          ),
+                        ),
                   ]),
           ),
           // ---- Conversations ----

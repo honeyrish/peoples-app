@@ -15,7 +15,7 @@ MemoryCategory = Literal[
 ]
 EventType = Literal[
     "birthday", "anniversary", "interview", "exam", "competition", "meeting",
-    "deadline", "milestone", "other",
+    "deadline", "milestone", "travel", "health", "moving", "other",
 ]
 
 

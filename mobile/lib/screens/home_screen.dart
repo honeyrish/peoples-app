@@ -2,13 +2,14 @@ import 'package:intl/intl.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../app.dart' show Tabs;
+import '../app.dart' show Tabs, openPendingNote;
 import '../data/repositories.dart';
 import '../models/person.dart';
 import '../models/records.dart';
 import '../services/call_history.dart';
 import '../services/insights_local.dart';
 import '../services/notifications.dart';
+import '../services/offline_queue.dart';
 import '../services/reminder_planner.dart';
 import '../widgets/common.dart';
 import '../widgets/quick_dialogs.dart';
@@ -19,6 +20,7 @@ import 'import_contacts_screen.dart';
 import 'person_form_screen.dart';
 import 'person_profile_screen.dart';
 import 'recap_screen.dart';
+import 'year_review_screen.dart';
 
 class _Dashboard {
   final List<Commitment> overdue;
@@ -30,6 +32,7 @@ class _Dashboard {
   final List<(Person, Health)> attention;
   final List<MatchedCall> calls;
   final int peopleCount;
+  final List<(PendingNote, Person)> pending;
   _Dashboard(
     this.overdue,
     this.upcoming,
@@ -40,6 +43,7 @@ class _Dashboard {
     this.attention,
     this.calls,
     this.peopleCount,
+    this.pending,
   );
 }
 
@@ -114,6 +118,10 @@ class _HomeScreenState extends State<HomeScreen> with RefreshOnDataChange {
       attention,
       await CallHistory.recent(days: 2),
       people.length,
+      [
+        for (final n in await const PendingNoteRepository().all())
+          if (people.where((p) => p.id == n.personId).firstOrNull case final p?) (n, p),
+      ],
     );
   }
 
@@ -431,6 +439,20 @@ class _HomeScreenState extends State<HomeScreen> with RefreshOnDataChange {
     final scheme = Theme.of(context).colorScheme;
     const red = Color(0xFFD64545);
     return [
+      if (d.pending.isNotEmpty) ...[
+        const SectionTitle(
+          'Notes waiting',
+          subtitle: 'Saved while offline. The AI goes through them once you\'re connected',
+        ),
+        Panel(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            children: [
+              for (final (n, p) in d.pending) _pendingTile(n, p),
+            ],
+          ),
+        ),
+      ],
       if (d.overdue.isNotEmpty) ...[
         const SectionTitle(
           'Overdue promises',
@@ -726,6 +748,97 @@ class _HomeScreenState extends State<HomeScreen> with RefreshOnDataChange {
           ),
         ),
       ],
+      const SizedBox(height: 8),
+      Panel(
+        gradient: brandGradient(scheme),
+        onTap: () => _push(const YearReviewScreen()),
+        child: Row(
+          children: [
+            const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 28),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Your ${DateTime.now().month == 1 ? DateTime.now().year - 1 : DateTime.now().year} with your people',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Colors.white),
+                  ),
+                  Text(
+                    'Who you were closest to, promises kept, your longest streak',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.85),
+                        ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: Colors.white),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
     ];
+  }
+
+  Widget _pendingTile(PendingNote n, Person p) {
+    final (icon, status) = switch (n.status) {
+      PendingNote.ready => (Icons.mark_email_unread_rounded, 'Ready to review'),
+      PendingNote.failed => (Icons.error_outline_rounded, n.error ?? 'The AI couldn\'t process it'),
+      _ => (
+          n.audioPath != null ? Icons.mic_rounded : Icons.cloud_off_rounded,
+          n.audioPath != null ? 'Voice note · waiting for connection' : 'Waiting for connection',
+        ),
+    };
+    return ListTile(
+      leading: PersonAvatar(p),
+      title: Text('Note about ${p.name}'),
+      subtitle: Text('$status · ${relativeDay(n.createdAt)}'),
+      trailing: n.status == PendingNote.ready
+          ? FilledButton.tonal(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 38),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              onPressed: () => openPendingNote(n.id!),
+              child: const Text('Review'),
+            )
+          : PopupMenuButton<String>(
+              onSelected: (v) async {
+                if (v == 'retry') {
+                  await const PendingNoteRepository()
+                      .update(n.id!, {'status': PendingNote.waiting, 'error': null});
+                  await OfflineQueue.instance.process();
+                } else if (v == 'manual') {
+                  if (n.rawNote.trim().isNotEmpty) {
+                    final now = DateTime.now();
+                    await const ConversationRepository().saveConfirmed(
+                      person: p,
+                      conversation: Conversation(
+                        personId: p.id!,
+                        conversationDate: n.conversationDate,
+                        rawNote: n.rawNote,
+                        title: n.title,
+                        createdAt: now,
+                        updatedAt: now,
+                      ),
+                    );
+                  }
+                  await OfflineQueue.discard(n);
+                } else if (v == 'discard') {
+                  if (await confirm(context, 'Discard this note?', 'It hasn\'t been saved yet.')) {
+                    await OfflineQueue.discard(n);
+                  }
+                }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'retry', child: Text('Try again now')),
+                if (n.rawNote.trim().isNotEmpty)
+                  const PopupMenuItem(value: 'manual', child: Text('Save without AI')),
+                const PopupMenuItem(value: 'discard', child: Text('Discard')),
+              ],
+            ),
+      onTap: n.status == PendingNote.ready ? () => openPendingNote(n.id!) : null,
+    );
   }
 }

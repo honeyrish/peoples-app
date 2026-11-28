@@ -6,6 +6,7 @@ import '../services/insights_local.dart';
 import '../widgets/common.dart';
 import '../widgets/ui.dart';
 import 'import_contacts_screen.dart';
+import 'network_screen.dart';
 import 'person_form_screen.dart';
 import 'person_profile_screen.dart';
 
@@ -59,6 +60,12 @@ class _PeopleListScreenState extends State<PeopleListScreen> with RefreshOnDataC
       appBar: AppBar(
         title: const Text('People'),
         actions: [
+          IconButton(
+            tooltip: 'Who knows whom',
+            icon: const Icon(Icons.hub_outlined),
+            onPressed: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => const NetworkScreen())),
+          ),
           IconButton(
             tooltip: 'Import from contacts',
             icon: const Icon(Icons.contacts_outlined),

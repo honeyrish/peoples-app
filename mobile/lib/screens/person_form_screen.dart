@@ -6,7 +6,9 @@ import 'package:path_provider/path_provider.dart';
 
 import '../data/repositories.dart';
 import '../models/person.dart';
+import '../services/call_history.dart' show phoneKey;
 import '../services/follow_up.dart';
+import '../services/fuzzy.dart';
 import '../widgets/common.dart';
 
 const _frequencies = <int?, String>{
@@ -25,7 +27,10 @@ const _weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 /// Add (person == null) or edit a person. Pops with the person's id on save.
 class PersonFormScreen extends StatefulWidget {
   final Person? person;
-  const PersonFormScreen({super.key, this.person});
+
+  /// Pre-filled name for a new person (e.g. from a shared chat).
+  final String? initialName;
+  const PersonFormScreen({super.key, this.person, this.initialName});
 
   @override
   State<PersonFormScreen> createState() => _PersonFormScreenState();
@@ -33,7 +38,7 @@ class PersonFormScreen extends StatefulWidget {
 
 class _PersonFormScreenState extends State<PersonFormScreen> {
   final _form = GlobalKey<FormState>();
-  late final _name = TextEditingController(text: widget.person?.name);
+  late final _name = TextEditingController(text: widget.person?.name ?? widget.initialName);
   late final _phone = TextEditingController(text: widget.person?.phone);
   late final _email = TextEditingController(text: widget.person?.email);
   late final _howMet = TextEditingController(text: widget.person?.howMet);
@@ -122,8 +127,39 @@ class _PersonFormScreenState extends State<PersonFormScreen> {
   String? _trimOrNull(TextEditingController c) =>
       c.text.trim().isEmpty ? null : c.text.trim();
 
+  /// For a new person who looks like someone already in the app, asks whether
+  /// it's the same person. Returns false to stop saving (the existing person
+  /// was opened instead).
+  Future<bool> _confirmNotDuplicate() async {
+    if (widget.person != null) return true;
+    final dups = findDuplicates(_name.text, _trimOrNull(_phone), await const PeopleRepository().list());
+    if (dups.isEmpty || !mounted) return true;
+    final d = dups.first;
+    final samePhone = d.phone != null && phoneKey(d.phone) == phoneKey(_trimOrNull(_phone));
+    final choice = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.people_alt_outlined),
+        title: Text('You already have ${d.name}'),
+        content: Text(samePhone
+            ? 'They have the same phone number. Is this the same person?'
+            : 'Is this the same person?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('No, add new')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, false), child: Text('Yes, open ${d.name.split(' ').first}')),
+        ],
+      ),
+    );
+    if (choice == false && mounted) {
+      Navigator.pop(context, d.id);
+      return false;
+    }
+    return choice == true;
+  }
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
+    if (!await _confirmNotDuplicate()) return;
     setState(() => _saving = true);
     final now = DateTime.now();
     final existing = widget.person;

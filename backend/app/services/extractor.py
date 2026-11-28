@@ -28,7 +28,8 @@ milestones, preferences, work, education). One fact per item, phrased concisely.
 - commitments: things the USER promised or intends to do for or with that person. \
 Not things the other person promised.
 - important_dates: upcoming events in the person's life (birthday, interview, exam, \
-competition, meeting, deadline, ...).
+competition, meeting, deadline, ...). Use event_type "travel" for trips, "health" for \
+surgery, hospital visits or a doctor's appointment, and "moving" for moving house or city.
 - Dates: resolve relative expressions ("tomorrow", "next Friday", "on the 14th") against \
 the reference date and return YYYY-MM-DD. Look weekdays up in the calendar given with the \
 note; never compute them yourself. "Monday" or "this Monday" means the first Monday after \

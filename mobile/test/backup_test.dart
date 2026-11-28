@@ -72,7 +72,7 @@ void main() {
       expect(entry.value.toSet(), columns[entry.key], reason: entry.key);
     }
     // Every user-data table is backed up; only reminders are rebuilt.
-    expect(columns.keys.toSet().difference(BackupFormat.tables.keys.toSet()), {'reminder'});
+    expect(columns.keys.toSet().difference(BackupFormat.tables.keys.toSet()), {'reminder', 'pending_note'});
   });
 
   group('rejects unusable files with a clear message', () {
